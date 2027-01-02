@@ -1,0 +1,1 @@
+daily --by-agent --json --offline --no-cost --timezone UTC --config ccusage.json

@@ -6,15 +6,14 @@
 
 use std::env;
 use std::fs;
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind};
 use std::path::{self, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
-use crate::base::child::{End, end_of, stop};
+use crate::base::child::{self, End, Limits};
 use crate::base::files::private_dir;
 use crate::base::names::new_id;
 
@@ -26,8 +25,6 @@ const LOCAL: Duration = Duration::from_secs(30);
 const NETWORK: Duration = Duration::from_secs(120);
 /// Longest answer of a command that prints no log.
 const ANSWER: u64 = 1024 * 1024;
-/// How much of what a failed command says is kept.
-const COMPLAINT: usize = 64 * 1024;
 /// Longest part of it that is shown, in characters.
 const SHOWN: usize = 300;
 
@@ -372,104 +369,22 @@ impl Transport for Git {
 
 /// Returns what a successful command printed. The error of one that failed is what it said about it.
 fn run(
-    mut command: Command,
+    command: Command,
     input: &[u8],
     (patience, longest): (Duration, u64),
     is_apart: bool,
     cancelled: &AtomicBool,
 ) -> io::Result<Vec<u8>> {
-    if cancelled.load(Ordering::Relaxed) {
-        return Err(ErrorKind::Interrupted.into());
-    }
-    #[cfg(unix)]
-    if is_apart {
-        std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    }
-    let deadline = Instant::now() + patience;
-    let stdin = if input.is_empty() {
-        Stdio::null()
-    } else {
-        Stdio::piped()
+    let limits = Limits { patience, longest };
+    let answer = child::run(command, input, &limits, is_apart, cancelled)?;
+    let status = match answer.end {
+        End::Code(0) => return Ok(answer.output),
+        End::Code(code) => format!("exit status: {code}"),
+        End::Signal(_) => "it was ended by a signal".into(),
     };
-    let mut child = command
-        .stdin(stdin)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let result = talk(&mut child, input.to_vec(), deadline, longest, cancelled);
-    if result.is_ok() {
-        child.wait()?;
-    } else {
-        stop(&mut child, is_apart);
-    }
-    result
-}
-
-/// Leaves an ended child for the caller to collect.
-fn talk(
-    child: &mut Child,
-    input: Vec<u8>,
-    deadline: Instant,
-    longest: u64,
-    cancelled: &AtomicBool,
-) -> io::Result<Vec<u8>> {
-    // A full pipe would stop the command, so all of them are served at once.
-    if let Some(mut stdin) = child.stdin.take() {
-        thread::Builder::new().spawn(move || {
-            // If the command does not want it all, its status says so.
-            let _ = stdin.write_all(&input);
-        })?;
-    }
-    let stdout = child.stdout.take();
-    let reader = thread::Builder::new().spawn(move || {
-        let mut output = Vec::new();
-        if let Some(stdout) = stdout {
-            stdout.take(longest).read_to_end(&mut output)?;
-        }
-        io::Result::Ok(output)
-    })?;
-    let complaint = Arc::new(Mutex::new(Vec::new()));
-    let heard = Arc::clone(&complaint);
-    let stderr = child.stderr.take();
-    let listener = thread::Builder::new().spawn(move || {
-        let mut part = [0; 4096];
-        let Some(mut stderr) = stderr else { return };
-        // Ends with the pipe: a read of nothing does not match.
-        while let Ok(length @ 1..) = stderr.read(&mut part) {
-            let mut heard = heard.lock().unwrap_or_else(PoisonError::into_inner);
-            let room = COMPLAINT - heard.len();
-            heard.extend_from_slice(&part[..length.min(room)]);
-        }
-    })?;
-    loop {
-        if cancelled.load(Ordering::Relaxed) {
-            return Err(ErrorKind::Interrupted.into());
-        }
-        match end_of(child)? {
-            Some(end) if end != End::Code(0) => {
-                // A shared ssh connection may keep stderr open for long, so do not wait for its end.
-                let moment = Instant::now() + Duration::from_millis(200);
-                while !listener.is_finished() && Instant::now() < moment {
-                    thread::sleep(Duration::from_millis(2));
-                }
-                let heard = complaint.lock().unwrap_or_else(PoisonError::into_inner);
-                let is_complete = listener.is_finished() && heard.len() < COMPLAINT;
-                let reason = reason(&String::from_utf8_lossy(&heard), is_complete);
-                let status = || match end {
-                    End::Code(code) => format!("exit status: {code}"),
-                    End::Signal(_) => "it was ended by a signal".into(),
-                };
-                return Err(io::Error::other(reason.unwrap_or_else(status)));
-            }
-            Some(_) if reader.is_finished() => {
-                return reader
-                    .join()
-                    .unwrap_or_else(|_| Err(io::Error::other("its output was lost")));
-            }
-            _ if Instant::now() < deadline => thread::sleep(Duration::from_millis(2)),
-            _ => return Err(ErrorKind::TimedOut.into()),
-        }
-    }
+    let (complaint, is_whole) = answer.complaint.said();
+    let reason = reason(&complaint, is_whole);
+    Err(io::Error::other(reason.unwrap_or(status)))
 }
 
 /// The first line that explains a failure, safe to print. Parts of it may come from the remote.
@@ -514,6 +429,13 @@ fn has_terminal() -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    use std::sync::atomic::Ordering;
+    #[cfg(unix)]
+    use std::thread;
+    #[cfg(unix)]
+    use std::time::Instant;
+
     use super::*;
 
     #[test]
@@ -600,7 +522,7 @@ mod tests {
     #[test]
     fn a_complaint_longer_than_what_is_kept_shows_no_unfinished_line() {
         // The limit falls within the only line, right behind the start of a login.
-        let filler = COMPLAINT - "https://me:t0k".len();
+        let filler = child::COMPLAINT - "https://me:t0k".len();
         let script = format!("printf '%{filler}s%s' '' 'https://me:t0ken@host/a' >&2; exit 3");
         let error = shell(&script, b"", LOCAL).unwrap_err().to_string();
         assert!(error.contains("exit status: 3"), "{error}");

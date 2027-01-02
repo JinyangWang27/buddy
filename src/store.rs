@@ -23,6 +23,7 @@ use crate::base::files::{
 };
 use crate::base::home::{folder_in, home_dir};
 use crate::base::names::{parse_name, short_name};
+use crate::base::text::clean;
 use crate::events::{Event, OwnDevice, SessionName};
 
 #[cfg(test)]
@@ -565,6 +566,31 @@ impl Store {
     /// Remembers what Claude Code said about its limits. It stays outside `events/`.
     pub fn set_usage(&self, usage: &[u8]) -> io::Result<()> {
         self.replace_unlocked(&self.usage_file(), usage)
+    }
+
+    /// The folder in which ccusage runs, as a path that means the same in every working directory. It holds nothing but
+    /// this file with settings for ccusage, which Buddy writes again if it says anything else. Others could put programs
+    /// there, so it is closed to them each time.
+    pub fn ccusage_folder(&self, file: &str, settings: &[u8]) -> io::Result<PathBuf> {
+        let folder = self.absolute_home()?.join("ccusage");
+        let path = folder.join(file);
+        let prepare = || {
+            self.prepare_home()?;
+            private_dir(&folder)?;
+            match self.read_kept(&path)? {
+                Some(known) if known == settings => Ok(()),
+                _ => self.replace_unlocked(&path, settings),
+            }
+        };
+        let named = |e: io::Error| {
+            let text = format!(
+                "{} cannot be prepared for ccusage: {e}",
+                clean(&path.display().to_string())
+            );
+            io::Error::new(e.kind(), text)
+        };
+        prepare().map_err(named)?;
+        Ok(folder)
     }
 
     /// The data directory as a path that means the same in every working directory.

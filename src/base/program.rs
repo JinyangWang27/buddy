@@ -25,13 +25,29 @@ fn find_on(path: Option<&OsStr>, name: &str, known: impl IntoIterator<Item = Pat
     known.flatten().unwrap_or_else(|| name.into())
 }
 
+/// The endings of what can be started, the first one first. Windows needs one of them, and starts nothing else: beside
+/// its `.cmd`, npm puts a script for a Unix shell whose name has none.
+const ENDINGS: &[&str] = if cfg!(windows) {
+    &[".exe", ".cmd", ".bat"]
+} else {
+    &[""]
+};
+
 /// The absolute path at which the command is on the `PATH` now. Folders that are not absolute do not count: what they
 /// mean depends on where one stands.
 pub fn on_path(name: &str) -> Option<PathBuf> {
-    let path = env::var_os("PATH")?;
-    env::split_paths(&path)
+    first_on(&env::var_os("PATH")?, name, ENDINGS)
+}
+
+/// The first folder that has the command counts, whichever ending it has there.
+fn first_on(path: &OsStr, name: &str, endings: &[&str]) -> Option<PathBuf> {
+    env::split_paths(path)
         .filter(|folder| folder.is_absolute())
-        .map(|folder| folder.join(name))
+        .flat_map(|folder| {
+            endings
+                .iter()
+                .map(move |end| folder.join(format!("{name}{end}")))
+        })
         .find(|file| can_run(file))
 }
 
@@ -46,6 +62,46 @@ pub fn can_run(file: &Path) -> bool {
     #[cfg(not(unix))]
     let is_allowed = true;
     meta.is_file() && is_allowed
+}
+
+#[cfg(test)]
+mod endings {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn only_absolute_folders_and_files_with_an_ending_that_can_be_started_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let [first, second] = ["first", "second"].map(|folder| dir.path().join(folder));
+        let set = |folder: &Path, name: &str| {
+            fs::create_dir_all(folder).unwrap();
+            let file = folder.join(name);
+            fs::write(&file, "").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            file
+        };
+        let path = env::join_paths([Path::new("."), Path::new(""), &first, &second]).unwrap();
+        let windows = || first_on(&path, "tool", &[".exe", ".cmd"]);
+        // What npm puts there for a Unix shell and for PowerShell.
+        set(&first, "tool");
+        set(&first, "tool.ps1");
+        assert_eq!(windows(), None);
+        let exe = set(&second, "tool.exe");
+        assert_eq!(windows(), Some(exe));
+        // The folder comes before the ending.
+        let cmd = set(&first, "tool.cmd");
+        assert_eq!(windows(), Some(cmd));
+
+        // `Cargo.toml` is in the working directory of the tests.
+        let here = |path: &str| first_on(path.as_ref(), "Cargo", &[".toml"]);
+        assert!(Path::new("Cargo.toml").is_file());
+        assert_eq!((here("."), here("")), (None, None));
+    }
 }
 
 #[cfg(all(test, unix))]

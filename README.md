@@ -266,6 +266,7 @@ For a Hermes session from version 1.1 on, the jump works only in tmux, Rex and c
 | `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
 | `buddy line` | How many sessions wait, have finished and work, in one line for [a status line or a shell prompt](docs/agent-integration.md#one-line-for-a-status-line) |
 | `buddy usage` | How much of its 5-hour and weekly limit Claude Code has used, once its [status line](docs/agent-integration.md#the-limits-of-claude-code) passes that on |
+| `buddy tokens` | How many [tokens](docs/tokens.md) your agents have used in the sessions that they still keep, by agent and model. [ccusage](https://github.com/ccusage/ccusage) counts them, offline, and you install that yourself. |
 | `cargo test --no-fail-fast 2>&1 \| buddy run test-failures`, `pytest 2>&1 \| buddy run test-failures` | Only [the tests that failed](docs/agent-integration.md#only-the-tests-that-failed), each with its place and message |
 | `buddy skills`, `buddy learn NAME`, `buddy run NAME`, `buddy forget NAME` | [One short command for your agent](docs/agent-integration.md#a-command-for-your-agent): a test command that a repository brings and you have approved, with the same short answer |
 
@@ -350,7 +351,7 @@ The pet on the desktop also [grows with the level](desktop/README.md#the-size). 
 - [The pet on the desktop](desktop/README.md): install, menu, settings
 - [Buddy with your coding agents](docs/agent-integration.md): connect, jump, the pet inside Claude Code, your own pet
 - [Have an agent make your pet](docs/make-a-pet.md): a prompt to copy
-- [Evolution](docs/evolution.md) and [notes](docs/notes.md)
+- [Evolution](docs/evolution.md), [notes](docs/notes.md) and [tokens](docs/tokens.md)
 - [Sync](docs/sync.md), [progression](docs/progression.md) and [skills](docs/skills.md)
 - [Tried live](docs/tried-live.md) and the [changelog](CHANGELOG.md)
 - For contributors: [contributing](CONTRIBUTING.md), [agent instructions](AGENTS.md), [architecture](docs/architecture.md), [domain model](docs/domain-model.md), [integration reference](docs/integration-reference.md), [roadmap](docs/roadmap.md)
