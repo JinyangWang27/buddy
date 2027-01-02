@@ -252,7 +252,9 @@ This is the full list. Nearly everything is in the [data directory](architecture
 - Which [plans of Copilot CLI](integration-reference.md#copilot-cli-hook) waited for you: the IDs of the last 200 such events, and nothing of the plan
 - Whether the desktop pet is off
 - What [`buddy look`](#one-look-for-every-view) chose
-- The folder and the name of the file that you chose for [notes](notes.md#choose-the-folder), and if you chose no folder, the notes themselves. In a folder of yours, the notes are there and not in the data directory. A note holds what you typed and the time, and with `--session` or `/pet-note` the folder and the name of that session.
+- The folder and the name of the file that you chose for [notes](notes.md#choose-the-folder), and if you chose no folder, the notes themselves. In a folder of yours, the notes are there and not in the data directory. A note holds what you typed and the time, and with `--session` or `/pet-note` the folder and the name of that session. With `--for`, it holds the name of that folder.
+- The [folders that you added](notes.md#folders-that-a-note-can-be-for) to the list for notes, as full paths, at most 20
+- **For each session of Claude Code, the full path of [the folder it was started in](notes.md#which-session-is-in-which-folder),** with the agent and the ID of the session. That tells which sessions are in which of those folders. It is kept for the 200 sessions that were written down last, also if you added no folder.
 - For [each note that comes back](notes.md#files), which are those with `--session` or `/pet-note`: its first line, up to 120 characters of it, the time, the agent and the ID of the session. At most 5 for a session and 200 in all. One that is older than seven days goes with the next such note.
 - With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
 - After [`buddy tokens`](tokens.md), a file with empty settings for ccusage, and after `buddy tokens on`, that it is on and the version of ccusage
@@ -266,7 +268,7 @@ This is the full list. Nearly everything is in the [data directory](architecture
 
 **Planned, not stored today** [Skills](skills.md#learning) of your own would add to both lists. The IDs of learned skills, your own included, would go to your sync repository. Nothing about the recipes of a repository does.
 
-**Never stored** The host name, the full path of a project unless you learn a recipe in it, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript. Nor the counts that [`buddy tokens`](tokens.md) shows, until you turn that on.
+**Never stored** The host name, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript. The full path of a project is never in an event, so it never leaves the device. Nor are the counts that [`buddy tokens`](tokens.md) shows stored, until you turn that on.
 
 A bottle's text is composed from its kind, agent, project and device name, and on this device [the name of its session](#name-your-sessions). For events of this device, that is always the [current name](sync.md#labels). Beside the data directory, `buddy note` adds to the file in the folder you chose, `buddy connect` writes the hook entries, with the full path of `buddy`, into the settings of your agent, and the desktop pet keeps its settings and its place on the screen in [a folder of its own](../desktop/README.md#settings).
 

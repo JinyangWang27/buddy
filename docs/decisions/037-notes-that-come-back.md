@@ -12,6 +12,8 @@ So Buddy does only what follows from these two. It takes the text with the sessi
 
 > **Revised on 2027-01-01, because the owner asked for it.** The desktop pet gets a field for a note: [`Take a note…`](../notes.md#from-the-desktop-pet) in its menu opens a small window of its own. That replaces "the desktop pet gets no text field for now" and "A text field in the desktop pet first" below. The pet itself still never takes the keyboard. At first, it took plain notes, so it did not have to ask which session is meant. **Since the next slice, it asks,** with the list `For:` below the text, and the default is no session. So nobody has to answer before they can write. The window gets the list from [a command of its own](../notes.md#list-the-sessions) each time it opens. The stream does not hold it: it runs all the time, only this window needs the list, and its `sessions` are those to go to, so they have no sessions that work and no IDs of sessions. The owner agreed to the list. How the window works was decided on the owner's behalf. This page stays as it was decided.
 
+> **Extended on 2027-01-02** by [decision 044](044-folders-that-a-note-can-be-for.md): the list `For:` also has folders that the user adds, with the sessions inside them.
+
 ## Who decided
 
 **The owner agreed on 2026-12-31 to two steps, as they were proposed:**

@@ -1,6 +1,6 @@
 # Notes
 
-**All seven [slices](#slices) are implemented:** `buddy note`, also with `--session` and `--done`, `buddy notes`, `/pet-note` and `/pet-note-done` in Claude Code, that a note comes back in `buddy open`, in `buddy watch`, in Claude Code and in the desktop pet, and `Take a note…` in the menu of that pet, also for a session that you choose there. The [roadmap](roadmap.md#the-slices-of-notes) has its slices in short, and [decision 037](decisions/037-notes-that-come-back.md) the reasons and who decided what.
+**Eight of the nine [slices](#slices) are implemented:** `buddy note`, also with `--session`, `--for` and `--done`, `buddy notes`, `/pet-note` and `/pet-note-done` in Claude Code, that a note comes back in `buddy open`, in `buddy watch`, in Claude Code and in the desktop pet, and `Take a note…` in the menu of that pet, also for a session or a folder that you choose there. That a note for a folder comes back too is proposed. The [roadmap](roadmap.md#the-slices-of-notes) has the slices in short. [Decision 037](decisions/037-notes-that-come-back.md) and, for the folders, [decision 044](decisions/044-folders-that-a-note-can-be-for.md) have the reasons and who decided what.
 
 A thought comes while an agent works. Buddy takes it, and shows it again when the session it belongs to needs you. There are two steps:
 
@@ -15,18 +15,23 @@ The file is yours. Open it with any editor. Buddy only ever adds to it.
 | --- | --- |
 | `buddy note TEXT…` | Adds one note. Several words are joined with a space, so quotes are needed only for what the shell would change. |
 | `buddy note --session ID TEXT…` | The same, for the Claude Code session with this ID. The mod and the desktop pet use it. |
+| `buddy note --for PATH TEXT…` | The same as `buddy note`, for [a folder](#folders-that-a-note-can-be-for), which the entry names |
 | `buddy note` or `buddy note -` with a pipe | Takes the text from stdin |
 | `buddy note --done --session ID` | [Ends all notes](#end-the-notes-of-a-session) of that session now. The Markdown file stays as it is. |
 | `buddy notes` | Prints where notes go. Changes nothing. |
 | `buddy notes --folder PATH` | Notes go into this folder on this device |
 | `buddy notes --file NAME` | Notes go into the file with this name in that folder |
 | `buddy notes --reset` | Forgets both choices |
-| `buddy notes --sessions` | Prints [the sessions that a note can be taken for](#list-the-sessions), as JSON for other programs. Changes nothing. |
+| `buddy notes --add-folder PATH` | Adds a folder to [the list of those that a note can be for](#folders-that-a-note-can-be-for). Notes still go to the same file. |
+| `buddy notes --remove-folder PATH` | Takes it out of that list. Deletes no note and no file. |
+| `buddy notes --sessions` | Prints [the sessions and the folders that a note can be taken for](#list-the-sessions), as JSON for other programs. Changes nothing. |
 | `/pet-note TEXT` | In Claude Code with the mod: the same as `buddy note`, for the session it is typed in |
 | `/pet-note-done` | In Claude Code with the mod: ends all notes of the session it is typed in |
-| `Take a note…` | In the menu of the desktop pet: [a small window](#from-the-desktop-pet) for a note, for a session or for none |
+| `Take a note…` | In the menu of the desktop pet: [a small window](#from-the-desktop-pet) for a note, for a session, a folder or neither |
 
 `buddy note` has no subcommands, because `buddy note folder` is a note that says "folder". So the settings have a command of their own.
+
+**Two options are about folders, and mean different things.** `--folder` is where the file with all notes is. `--add-folder` is what a note can be about.
 
 ### Take a note
 
@@ -43,14 +48,22 @@ Noted in Buddy.md. It comes back with the next bottle of web · login.
 
 If neither the folder nor the name of that session is known, as before its first prompt, the end is `the next bottle of this session`.
 
+With `--for`, it names the folder:
+
+```console
+$ buddy note --for ~/code/web check the lock file too
+Noted in Buddy.md. It is for the folder web.
+```
+
 | Case | stderr | Exit code |
 | --- | --- | --- |
 | No text or only `-`, and stdin is a terminal, or the text is empty or only space | `buddy note: there is nothing to note` | 1 |
 | Longer than 8192 bytes | `buddy note: the note has 9001 bytes, and at most 8192 fit. Nothing was noted` | 1 |
 | Not UTF-8 | `buddy note: the note is not valid UTF-8. Nothing was noted` | 1 |
 | [The file cannot be written](#if-the-file-cannot-be-written) | The reason, and the text | 1 |
+| With `--for`, a folder that [cannot be used](#folders-that-a-note-can-be-for) | `buddy note: the folder "/home/you/wbe" is not there. Nothing was noted. The text was:` and the text | 1 |
 | The file was written, but the note could not be kept for its session | `buddy note: it does not come back with its session: ` and the reason | 0 |
-| An unknown option, or `--session` with something that is no UUID | The usage | 2 |
+| An unknown option, `--session` with something that is no UUID, or `--for` together with `--session` or `--done` | The usage | 2 |
 
 - **If only the session could not be kept,** the note is in the file as always. So stdout says `Noted in Buddy.md.` and nothing about the session, stderr has the reason, and the exit code is 0.
 - **Stdin is read only if there is no text in the arguments, or `-` alone, and stdin is no terminal.** At a terminal, the command would seem to hang. With text in the arguments, stdin is left alone. No more than the limit and one byte are read. So the error for a longer text says `at least 8193 bytes` there. The limit is for the text as it was given, with the space around it.
@@ -69,14 +82,16 @@ If neither the folder nor the name of that session is known, as before its first
 
 ### From the desktop pet
 
-`Take a note…` in the menu of [the desktop pet](../desktop/README.md#take-a-note), at the pointer and at the icon, opens a small window with a field for the text. Below it, `For:` says whom the note is for. With `General notes`, it is **a plain note**: it belongs to no session, goes into the file and shows nowhere else. With a session from the list, it also [comes back](#a-note-that-comes-back) with the next bottle of that, as with `/pet-note`.
+`Take a note…` in the menu of [the desktop pet](../desktop/README.md#take-a-note), at the pointer and at the icon, opens a small window with a field for the text. Below it, `For:` says whom the note is for. With `General notes`, it is **a plain note**: it belongs to no session, goes into the file and shows nowhere else. With a session from the list, it also [comes back](#a-note-that-comes-back) with the next bottle of that, as with `/pet-note`. With a folder, the entry in the file names that, and nothing comes back.
 
 - **Enter saves, Shift+Enter begins a new line, and Esc closes the window.** `Save` and `Cancel` do the same as Enter and Esc. While an input method composes a word, both keys belong to it.
 - **The list has the Claude Code sessions of this device** that wait, work, have a finished bottle or are idle, each with what it does now, such as `web · login — waiting for you · 5m ago`. `General notes` stands first and is chosen at first. [`buddy notes --sessions`](#list-the-sessions) says which they are and in which order.
-- **The window asks for them each time it opens, and never waits for them.** So the field takes the keyboard at once. `For:` is below it from the start, at first with `General notes` alone, and the sessions are in it a moment later. It also asks if you choose `Take a note…` again while the window shows, and the cursor, the text and the choice then stay as they are. Without a session, `General notes` stays the only entry. It also does if nobody knows the sessions, as with a `buddy` that is older, fails or takes longer than ten seconds. You are not told of that, and plain notes work as always.
-- **The choice belongs to the draft.** It stays when you close the window or a note cannot be saved, and once it is saved, the next note is for `General notes` again. If the chosen session is not in the new list, it stays chosen and is marked, as in `web · login — not active now`. Such a note is kept for it all the same, and [shows if the session goes on](#cases). If nobody knows the sessions, it stays without what it does.
+- **Folders that you added** come right after it, as `web — folder`, each with [its sessions](#which-session-is-in-which-folder) below it, which are indented. The sessions in none of your folders come last.
+- **`+` beside the list adds a folder.** It opens the dialog of the system, and the folder that you pick is added and chosen. **`−` takes the chosen folder out of the list.** It does not ask, because it deletes no note and no file. Then `General notes` is chosen, and the sessions of that folder stay in the list. While no folder is chosen, `−` cannot be pressed. While the dialog is open, nothing can be saved, and your text stays. If either fails, the window says why, as for a note.
+- **The window asks for them each time it opens, and never waits for them.** So the field takes the keyboard at once. `For:` is below it from the start, at first with `General notes` alone, and the sessions are in it a moment later. It also asks if you choose `Take a note…` again while the window shows, and the cursor, the text and the choice then stay as they are. Without a session, `General notes` stays the only entry. It also does if nobody knows the sessions, as with a `buddy` that is older, fails or takes longer than ten seconds. You are not told of that, and plain notes work as always. With a `buddy` that knows no folders, or [cannot read the list of them](#files), `+` and `−` are not there, and all else works.
+- **The choice belongs to the draft.** It stays when you close the window or a note cannot be saved, and once it is saved, the next note is for `General notes` again. If the chosen session is not in the new list, it stays chosen and is marked, as in `web · login — not active now`. Such a note is kept for it all the same, and [shows if the session goes on](#cases). A chosen folder that is gone from the list stays too, as `web — no longer in the list`, and a note can still be for it. If nobody knows the sessions, either stays without such a mark.
 - **In the list, Enter saves nothing,** and Esc closes an open list before it closes the window. While the list has the keyboard, it stays as it is, and a newer one shows once you have left it. Only if it had no session yet do the first ones come into it at once.
-- **The app runs `buddy note` and passes the text on stdin,** with the same program and the same data directory as for all its commands. So the text does not show in the list of processes, and a `-` at its start needs no care. The session goes along as `--session=ID`, and the app refuses what is no UUID.
+- **The app runs `buddy note` and passes the text on stdin,** with the same program and the same data directory as for all its commands. So the text does not show in the list of processes, and a `-` at its start needs no care. The session goes along as `--session=ID`, and the app refuses what is no UUID. A folder goes along as `--for=PATH`, in one argument and without a shell, so nothing in its name is taken for an option.
 - **Once it is noted, the window closes** and the pet says the answer, such as `Noted in Buddy.md. It comes back with the next bottle of web · login.`, also with what stderr says at exit code 0. While the pet is hidden or off, it says nothing of a note that is simply in the file, because it would take a window that you have to click away. What stderr says then still comes in one.
 - **If it fails, the window stays with the text,** and shows the reason without repeating the text. Nothing is tried again by itself.
 
@@ -95,10 +110,10 @@ If neither the folder nor the name of that session is known, as before its first
 
 ```console
 $ buddy notes --sessions
-{"v":1,"sessions":[{"id":"00000000-0000-4000-8000-000000000001","text":"web · login","state":"waiting for you · 5m ago"}]}
+{"v":1,"sessions":[{"id":"00000000-0000-4000-8000-000000000001","text":"web · login","state":"waiting for you · 5m ago","folder":"/home/you/code/web"}],"folders":[{"path":"/home/you/code/web","text":"web"}]}
 ```
 
-It is for programs that let the user choose a session, such as [the window of the desktop pet](#from-the-desktop-pet). It belongs to `buddy notes`, because `buddy note` takes every other word as text, and because these are only the sessions that can have notes.
+It is for programs that let the user choose a session or a folder, such as [the window of the desktop pet](#from-the-desktop-pet). It belongs to `buddy notes`, because `buddy note` takes every other word as text, and because these are only the sessions that can have notes.
 
 | Field | Meaning |
 | --- | --- |
@@ -107,6 +122,12 @@ It is for programs that let the user choose a session, such as [the window of th
 | `id` | The ID for `buddy note --session` |
 | `text` | The folder and [the name you gave it](agent-integration.md#name-your-sessions), each cut to 32 characters with `…` at the end. The folder is that of the last event of the session, as in [the answer of `buddy note`](#take-a-note) and in the file. The text of its bottle can name another one, if the session has moved since. |
 | `state` | What it does now and since when, as text to show: `waiting for you · 5m ago`, `working for 12m`, `finished · 2h ago` or `idle for 2h`. In the first minute, only `working` or `idle`. |
+| `folder` | The `path` of [the folder of yours that the session is in](#which-session-is-in-which-folder). Left out if there is none. |
+| `folders` | The [folders that you added](#folders-that-a-note-can-be-for), in the order of their texts, or an empty list. Left out if the list cannot be read. Then stderr says why, and the sessions are there all the same. |
+| `path` | The full path, for `buddy note --for` and `buddy notes --remove-folder`. It is as you gave it, with any character that a path can have. |
+| `text` of a folder | The last part of the path, such as `web`. Two that read alike get as much of the parts before it as tells them apart, such as `own/web` and `work/web`. A part of more than 32 characters is cut, unless that would hide the difference. A `?` stands for [what controls the terminal or the direction of the text](domain-model.md#events). |
+
+The version stays 1, because a reader from before the folders skips both fields.
 
 - **Only sessions of Claude Code on this device are there,** because [only those have notes that come back](#limits), and only those whose ID `buddy note` takes.
 - **Those that wait come first,** the longest wait before the others. Then come those that work, the one that began last before the others, because that is the one you have just talked to. Then come those with a finished bottle that is not opened, the latest first. What counts as waiting, working and finished is [as everywhere](domain-model.md#state). Those that are idle come last, the one with the latest event before the others.
@@ -116,6 +137,41 @@ It is for programs that let the user choose a session, such as [the window of th
 - **At most 20 are there,** as in the list of [the stream](integration-reference.md#the-stream), because a longer one is of no use to choose from. So those that are idle the longest are left out first.
 - **Two sessions in one folder** mostly differ in their state. If that is the same too, both get the start of their IDs, as in `web · 3f2a`, with as many characters as tell them apart, and four at least.
 - **It only reads,** writes nothing and asks for no sync. Without a data directory, the list is empty. If the log of another device or only some lines of a log cannot be read, stderr says so and the rest is there. If the log of this device, the folder of the logs or the ID of this device cannot be read, the command fails with 1 and prints no list, because an empty one means that there is no session. The other options of `buddy notes` cannot go with it.
+
+### Folders that a note can be for
+
+```console
+$ buddy notes --add-folder ~/code/web
+Notes can be for "/home/you/code/web" from now on. They still go to the same file.
+$ buddy notes --remove-folder ~/code/web
+"/home/you/code/web" is no longer in the list. No note and no file was deleted.
+```
+
+The list is yours: only you add and remove folders, here or [in the desktop pet](#from-the-desktop-pet), and Buddy suggests none. It has at most 20. It is on this device only, in [`note-folders.json`](#files), and is never synced.
+
+| Case | Answer | Exit code |
+| --- | --- | --- |
+| The folder is in the list already, also by another path to it | `Notes can be for "/home/you/code/web" already.` | 0 |
+| `--remove-folder` with a folder that is in the list and gone from the disk | `"/home/you/code/web" is no longer in the list. No note and no file was deleted.` | 0 |
+| `--remove-folder` with one that is not in the list | `"/home/you/code/web" is not in the list.` | 0 |
+| `--add-folder` with a folder that is not there | `buddy notes: the folder "/home/you/wbe" is not there. The list stays as it is` on stderr. In place of `is not there`, it says `is no folder`, `has a path that is not valid UTF-8`, `has a path of more than 1024 bytes`, or `cannot be used: ` and the reason of the system. | 1 |
+| There are 20 already | `buddy notes: there are 20 folders in the list, and no more fit. The list stays as it is` on stderr | 1 |
+| [The list cannot be read](#files) | `buddy notes: note-folders.json not used: it is damaged, or a newer version of Buddy wrote it. The list stays as it is` on stderr, or another reason | 1 |
+| The lock is not free within a second, or the file cannot be replaced | The reason on stderr, with the same end | 1 |
+| Together with another option of `buddy notes` | The usage on stderr | 2 |
+
+- **A folder is kept as a full path, as you gave it.** A link in it stays. For whether two paths lead to one folder, and for what is inside, links are followed first. On a disk that ignores case, so is another case. A slash at the end makes no difference.
+- **`buddy note --for` takes a folder that is not in the list too,** so that a script needs no setup. But then it has to be there, or a misspelled one would go unnoticed. One that is in the list can be away, for example with its disk.
+- **A note for a folder is in the file and shows nowhere else.** That it comes back is [proposed](#slices).
+- Removing a folder changes no note that was for it.
+
+#### Which session is in which folder
+
+**A session belongs to the folder it was started in,** also after Claude has changed the directory. The hook of Claude Code keeps that on this device, in [`session-folders.json`](#files). It gets it from Claude Code as [`CLAUDE_PROJECT_DIR`](integration-reference.md#the-folder-of-a-session), or else takes the working directory of the first event it sees.
+
+- **It is in the deepest folder of yours that contains that one,** or is it. With `~/code` and `~/code/web` in the list, a session in `~/code/web/src` is in `web`. Only whole parts of a path count, so one in `~/code/web-old` is not.
+- **A session of which Buddy does not know it has no folder,** as one that had no event since Buddy keeps this. Its next event, except its end, puts that right.
+- The text of a session can name another folder than the one it is in, because it has the folder [of its last event](#list-the-sessions).
 
 ### End the notes of a session
 
@@ -172,6 +228,7 @@ An entry is one item of a list, with the local time in 24 hours:
 - **A heading with the day** stands before the first note of a day, in English everywhere. To know whether it is there, Buddy reads the last 64 KiB of the file and compares the last such heading. Only one shaped like a day counts, so your own `#### Ideas` does not. Two notes at the same moment can both write it, which does no harm.
 - **Further lines** of a text are indented by two spaces. So they belong to the item, and a line such as `#### x` or `- [ ] x` in a text begins no new entry. Empty lines stay empty.
 - **`from`** and a last line name the session: its folder and [the name you gave it](agent-integration.md#name-your-sessions), if there is one. A note without a session, or of one about which nothing is known, has no such line.
+- **`for`** and a last line name the folder of a note with `--for`, as in `for web`. It is [the text from the list](#list-the-sessions) and not the whole path, because the file may be in a folder that you share.
 - **Markdown in a text stays as it is.** Line breaks of Windows become plain ones, and space around the whole text goes. A `?` stands for each other control character but a tab, so that `cat` shows the file safely.
 - **The time** is that of [the zone of this device](decisions/012-local-time.md). If that cannot be found, as always on Windows, it is UTC.
 
@@ -310,6 +367,7 @@ The [stream](integration-reference.md#the-stream) stays at version 1 and gets no
 | `stream-from.jsonl`, new | 4 | A short run with `--from` and `notes` in the `state` |
 | `mod/notes.jsonl`, new | 4 | A scene for the band with both fields. `claude-mod/tests/recorded.ts` is written anew with it. |
 | `note-sessions.jsonl`, new | 7 | The answers of [`buddy notes --sessions`](#list-the-sessions). The stream does not change. |
+| `note-sessions.jsonl` | 8 | A third answer with `folders`, and `folder` in a session |
 | `status.jsonl` and the other files | | None |
 
 The tests of the desktop pet compare each recorded line with all that its core understood, and fail for a file in this folder that none of them reads. So **each slice also taught the core what it added**, although the pet shows it only since the fifth. The third slice did so for `notes` in an answer, and the fourth for `notes` in a bottle and in the `state`.
@@ -356,10 +414,15 @@ All are in the data directory. None ever leaves the device.
 | `notes.json` | The chosen folder and the name of the file. Missing if neither is chosen. | 16 KiB. Damaged, or longer: nothing is noted until it is replaced. |
 | `session-notes.json` | For each note: agent, session, time, first line | 1 MiB, and of more than 200 notes only the last 200 count. **Content that cannot be read** as JSON of the known version counts as empty, an entry by itself, and the next note replaces it. **A file that is longer or no plain file,** such as a link, counts as empty for every reader too, but `buddy note` never replaces it. It [says each time](#take-a-note) that the note does not come back, and why. The way out is to delete the file by hand. |
 | `session-notes.lock` | Empty, held while `session-notes.json` is replaced | |
+| `note-folders.json` | The [folders that you added](#folders-that-a-note-can-be-for), as full paths | 20 folders and 256 KiB. **If it is damaged, longer, a link or no plain file,** it is neither used nor replaced, and every command that needs it says so. The way out is to delete the file by hand and add the folders again. |
+| `note-folders.lock` | Empty, held while `note-folders.json` is replaced | |
+| `session-folders.json` | For each Claude Code session: agent, session, and the full path of [the folder it was started in](#which-session-is-in-which-folder) | The 200 sessions that were written down last, each with a path of at most 1024 bytes. A damaged file counts as empty, and hooks fill it again. |
+| `session-folders.lock` | Empty, held while a hook replaces `session-folders.json` | |
 | `notes/Buddy.md` | The notes, if no folder is chosen | None. Buddy reads only its end. |
 
 - **Only `buddy note` writes `session-notes.json`,** also with `--done`. All others only read it. Notes older than seven days no longer show, and leave the file with the next note for a session.
-- It is replaced as a whole, like `session-names.json`.
+- It is replaced as a whole, like `session-names.json`. So are the two files with folders.
+- **These two hold full paths,** which say more about your work than the last part that the events have. So they stay on this device. Nothing but the answer of [`buddy notes --sessions`](#list-the-sessions) and of the two options has a path from them.
 - **No event is written,** no sync is asked for and no XP is earned. The Buddy does not wake from a nap either.
 - [What is stored](agent-integration.md#what-is-stored) names these files. Its sentence about what is never stored stays true: Buddy takes only what you hand to it.
 
@@ -369,8 +432,9 @@ The window of the desktop pet is part of [its app](../desktop/README.md#where-a-
 
 | Group | What it gets |
 | --- | --- |
-| `events` | What a note of a session is, and the rule for when it shows and when it ends, as a pure function of the logs, the notes and the time, which comes from outside. Also which sessions there are to choose from, in which order, and what each does. |
+| `events` | What a note of a session is, and the rule for when it shows and when it ends, as a pure function of the logs, the notes and the time, which comes from outside. Also which sessions there are to choose from, in which order, and what each does, which folder a session is in, and what the folders are called. |
 | `store` | The files above |
+| `agent` | That the hook tells where a session was started |
 | `view` | `buddy note` and `buddy notes`, with the form of an entry as a part that is a pure function of the text, the local time and the end of the file, and the answer of `buddy notes --sessions` as another. Also all that shows a note. |
 
 The commands belong to `view` because a note is taken for a session and comes back where sessions show. `view` may use the names of agents and the local time, which they need. A file beside the groups could do so too, but would need a change of [decision 036](decisions/036-modules-by-what-they-are-for.md).
@@ -388,6 +452,8 @@ Each is one pull request. The tests use temporary data directories and folders a
 | 5. The desktop pet (implemented) | The note in the bubble | A click shows the note below the text of the bottle. A long note takes one line within the bubble's greatest width, so it makes the window no higher than a short one does. Reminders do not hold it. |
 | 6. A note from the desktop pet (implemented) | [`Take a note…`](#from-the-desktop-pet) in the menu, and the window with the field | The text arrives on stdin as it was typed, also with quotes, line breaks and `-` at its start, and not in the arguments. With a real `buddy`, it is in the file, and the logs and `session-notes.json` stay as they were. Each case of the table there gives its text. After a failure, the field holds what was typed. Two presses of Enter save one note, and one that an input method uses saves none. An empty field saves nothing. The window opens beside the pet and within its screen, and on the main screen without a pet. The page of the pet cannot call the commands of the window, and the other way round. That the window takes the keyboard and gives it back is [tried by hand](../desktop/README.md#to-try-on-a-mac). |
 | 7. For a session, from the desktop pet (implemented) | [`For:`](#from-the-desktop-pet), a list in that window to choose a session of Claude Code, which passes `--session`, and [`buddy notes --sessions`](#list-the-sessions), which says what is in it | Without a choice, it is a plain note, as in slice 6. With one, the note comes back with the next bottle of that session, and the answer names it, with a real `buddy`. The order, the limit and every text of the list are those described here, also with an idle session, with two sessions that read alike and with a name that would control a terminal. Listing changes no file. Without a session, and with a `buddy` that is older, fails or hangs, the list has only `General notes`, and the window works as in slice 6. The choice stays with the draft, also once the session is gone from the list, and ends when the note is saved. A list that comes while the user is in the old one changes nothing under their hand. Enter in the list saves nothing. |
+| 8. Folders in the list (implemented) | [`buddy notes --add-folder` and `--remove-folder`](#folders-that-a-note-can-be-for), `buddy note --for`, [which session is in which folder](#which-session-is-in-which-folder), and `+` and `−` beside `For:` | Each case of the table gives its exact text and exit code. The list is in the order of the names, and two folders that read alike are told apart. A session is in the deepest folder around the one it was started in, also through a link, after it has moved, and not in one whose name only begins alike. No event holds a path, and a hook that cannot write the folder still writes the event and the pane. A list that is damaged, too long or a link stays as it is, byte for byte. Two folders that are added at once are both there. A note for a folder names it in the file and in the answer, and is kept for no session. In the window, a folder that is picked is chosen and keeps the text, one that is removed leaves its sessions, and a failure says why. With an older `buddy`, there is neither button, and the window works as in slice 7. |
+| 9. A note for a folder comes back (proposed) | A note with `--for` shows with the next finished bottle of a session in that folder. It is kept with the path of the folder, and [which session is in which folder](#which-session-is-in-which-folder) is known since slice 8. | To be specified before it is built: with which of several sessions it shows, and what ends it. |
 
 ## Limits
 
@@ -399,12 +465,13 @@ Each is one pull request. The tests use temporary data directories and folders a
 - If the clock of the device is set back, a note can wait longer or miss a bottle, and one that is taken right after can end at once, because its time is compared with that of the events.
 - What is typed in the window of the desktop pet and not saved is gone once the app ends: by `Quit Buddy`, by `Cmd+Q` in that window on a Mac, by an update, which ends the app and starts the new one, or by a crash. A crash of the page in the window loses it too. It is written nowhere, and the app does not ask. `Restart` in the menu keeps it, because that only starts `buddy frames` anew.
 - An agent can run `buddy note` like any other command, and Buddy cannot tell. Such a note looks like one of yours.
-- Only sessions of Claude Code have notes that come back. For other agents, notes are plain ones.
+- Only sessions of Claude Code have notes that come back. For other agents, notes are plain ones. Their sessions are in no folder of the list either.
+- **A folder that is moved or renamed is another one.** The list still has the old path. Remove it and add the new one.
 - **The list in the desktop pet does not change by itself while the window is open,** so what it says of a session can be out of date. Choose `Take a note…` again for a new one. That changes nothing about the note. A session that had no prompt yet, also since you resumed it, or whose last event is three days old, [is not in the list](#list-the-sessions). `/pet-note` in that session works.
 
 ## Not in scope
 
-No editor, search, links, tags or folders. No list of notes in Buddy, and no command that changes or deletes a note in the Markdown file. No sync by Buddy. Nothing is sent to the agent. No XP for notes. No [finding the session from the pane of a terminal](decisions/037-notes-that-come-back.md#what-was-not-chosen).
+No editor, search, links or tags, and no folders to sort notes into: a folder in the list is where you work, and all notes go to one file. No suggestions for that list. No list of notes in Buddy, and no command that changes or deletes a note in the Markdown file. No sync by Buddy. Nothing is sent to the agent. No XP for notes. No [finding the session from the pane of a terminal](decisions/037-notes-that-come-back.md#what-was-not-chosen).
 
 ## To be tried
 
@@ -412,5 +479,6 @@ No editor, search, links, tags or folders. No list of notes in Buddy, and no com
 - Whether `/pet-note` runs during a turn in the desktop app and VS Code, and what a request holds after it there. In a terminal, [both were tried](#what-was-tried).
 - The note in the bubble of the desktop pet on a Mac: step 21 of [what to try there](../desktop/README.md#to-try-on-a-mac). In Sway, [it was seen](tried-live.md#in-sway-with-a-mouse).
 - [The window for a note](#from-the-desktop-pet) on all three systems, and above all where the keyboard goes: step 25 of [what to try on a Mac](../desktop/README.md#to-try-on-a-mac), and the last steps for [Windows](../desktop/README.md#to-try-on-windows) and [Linux](../desktop/README.md#to-try-on-linux)
+- The folders in that window on all three systems: the dialog of the system, where the keyboard is after it, and what VoiceOver says of a session in a folder
 - The list `For:` in that window on all three systems: how it looks when it is open, and what its keys do. On Windows, also that it is fresh at the second opening: step 9 of [what to try there](../desktop/README.md#to-try-on-windows).
 - The file in files.md, and in Obsidian, while Buddy adds to it
