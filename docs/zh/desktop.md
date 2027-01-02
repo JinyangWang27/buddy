@@ -252,14 +252,14 @@ Buddy [进化](evolution.md#evolve)之后（等级从 10 级起允许进化）�
 | 在 `~/.local/bin` 里，也就是 npx 放它的地方 | 在 Mac 上，它和宠物一起更新。 |
 | 来自 cargo | `cargo install` 会编译新版本，需要几分钟。用 `--git` 或 `--path` 安装的，也会被它替换。 |
 | 来自 Homebrew | 运行 `brew upgrade buddy`。Homebrew 要在发布一段时间之后才有新版本。在那之前，宠物会说它仍是旧版本。 |
-| 在其他任何地方，或者是指向你自己构建的程序的链接 | 宠物会告诉你它版本较旧，但不会动它。 |
+| 在其他任何地方，或者是指向你自己构建的程序的链接 | 宠物会告诉你它版本较旧、该怎么更新，但不会动它。它仍会提供更新 mod。 |
 
 - **mod** 只有在为你这个用户安装时才会更新，只为某个项目安装的不会。更新之后，在已打开的会话里输入 `/reload-plugins`。更新的是 Claude Code 默认配置目录里的那一个；如果启动宠物时设置了 `CLAUDE_CONFIG_DIR`，就是那个目录里的。其他目录请用[那些命令](claude-code.md#update-the-mod)。没有办法知道 mod 是不是旧的。所以当其他部分都是最新时，宠物会这样告诉你，并提供 `Update the mod`（更新 mod）。
 - **如果其中一个失败**，其他的会继续。宠物会说明原因，`Copy the command`（复制命令）会给你要输入的命令。
-- **如果你在此期间退出宠物**，cargo 会停下来，旧程序保留不变。Homebrew 和 Claude Code 可能仍会做完已经开始的步骤。再点一次，就会更新剩下的部分。
+- **如果你在此期间退出宠物**，cargo 会停下来，旧程序保留不变。Homebrew 和 Claude Code 会做完已经开始的步骤。再点一次，就会更新剩下的部分。
 - **在 Linux 和 Windows 上**，宠物不能替换自己。`Copy the command` 会把 `npx buddy-pet@latest` 放进剪贴板，粘贴到终端里运行即可。发布后的几分钟内，它装上的可能仍是上一个版本。宠物是最新版本之后，再点一次，就会像在 Mac 上那样更新程序和 mod。
 - **在 Linux 上用 Homebrew 时**，之后要再运行一次 `buddy connect`，因为钩子里写的是某一个版本的文件夹。
-- **在 Windows 上**，正在运行的程序不能被替换，所以宠物会给你 cargo 的命令。只有当 Claude Code 是 `claude.exe` 时，它才找得到 mod，从 npm 安装的不行。
+- **在 Windows 上**，正在运行的程序不能被替换，所以宠物会告诉你 cargo 的命令。只有当 Claude Code 是 `claude.exe` 时，它才找得到 mod，从 npm 安装的不行。
 - **npx 的命令也适用于**你自己构建的应用，以及你直接从下载文件夹打开的应用，macOS 不允许后者修改自己。npx 会把宠物放进 `~/Applications`，所以别处的副本请删掉。
 - **刚发布时**，文件最多可能要等一小时才齐全。这时宠物会告诉你。
 - 这需要 `curl`，macOS 和 Windows 都自带。
