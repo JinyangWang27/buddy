@@ -15,12 +15,13 @@ Agents delete old sessions, Claude Code after 30 days. So `buddy tokens`, as [de
 1. **Off until `buddy tokens on`**, which says first what is read, stored and synced, and asks. `buddy tokens off` stops it and leaves what is stored.
 2. **One event of the kind `used` for each agent and finished day in UTC**, in the log of the device that counted. It holds [the whole count of that day](../domain-model.md#the-tokens-of-a-day) and never a difference, so each event means something by itself, and one that is missing or there twice spoils no other.
 3. **A total of the day, and inside it a number for each session.** The total of a day stays right when a session is forked and its original is deleted, and a ledger by session does not: the shared part would stand there under both names. The number for each session is only there to find what two devices share on that day.
-4. **Of one device's records of a day, the one of the newest ccusage counts, and of those the highest.** A day is recorded again only if the new count would win by that rule, and only while every session of the record is still there and reaches as far as before.
-5. **While ccusage warns that it may count usage of an agent twice, no recorded day of that agent is raised.** A new day is still recorded, because one orphaned fork would otherwise stop an agent for good.
+4. **Of one device's records of a day, the one of the newest ccusage counts, and of those the highest.** A day is recorded again only if the new count would win by that rule, and only while every session of the record is still there and reaches as far as before. A record without its sessions names none that could be missing. So one that counts more takes its place, and also one of a newer version that counts the same and does know the sessions, but never one that counts less.
+5. **While ccusage warns that it may count usage of an agent twice, no recorded day of that agent is raised.** A new day is still recorded, because one orphaned fork would otherwise stop an agent for good. ccusage is asked once for all days and then once for each, and a transcript can go in between. So a warning with either answer counts.
 6. **The days of all devices are added, and only a session that several of them have counts once.** Of its copies, the most complete one counts, which is the one that was last active later on that day. Between equally complete ones, the newest ccusage counts, and then the highest number. A copy of which ccusage does not say when it was last active comes after the others, and among such copies the highest number counts.
 7. **The event ID decides between what is equal in everything else,** and for two copies of a session the ID of the device. So neither the order of the events nor of the logs matters, nor copies of either.
 8. **Nothing wakes up for it.** The event belongs to no session. It earns nothing, leaves no bottle and does not end a nap.
 9. **The rules are in `events::tokens`**, where they need no clock, no file and no ccusage. `agent::tokens` asks ccusage and writes.
+10. **`buddy tokens off` is final.** Whoever stores a day or turns storing on or off looks at the switch and writes under one lock, `tokens.lock`. While ccusage is asked for a day, nobody holds it, and what was recorded meanwhile is read again before the day is written. Only `buddy tokens on` holds it while ccusage counts. So an `off` that comes meanwhile waits and has the last word, and a second `on` is refused.
 
 ## Why these rules
 
@@ -70,6 +71,7 @@ Measured with the real ccusage 20.1.8 on made-up histories of Claude Code: 75 da
 - **`events::line_fields` hands on objects with short lists of numbers**, for two fields and within limits. Until now, every field of a single kind was a text.
 - **The logs grow** by about 2 KB a day with 20 sessions, which is less than 1 MiB a year.
 - **A lifetime needs a shorter log one day**, because [sync refuses one above 32 MiB](../sync.md#the-contract-of-a-transport). Nothing in the event stands in the way: of each device, agent and day, only the record that counts has to stay, unchanged and with its ID, and the sum is the same. [Decision 014](014-a-sent-log-only-grows.md) does stand in the way, as for every kind, and needs a decision of its own.
+- **A day can be asked for in vain on each call:** one that ccusage now counts higher although one of its sessions is gone. That costs one run of ccusage, as long as some of the day is left.
 - **A count can fall** after an update of ccusage. Each event names the version that counted.
 - **Nothing is stored while the log may lack events** that the sync repository still holds, as for a hatch. Otherwise a day whose sessions are half gone could be recorded anew by a newer ccusage.
 

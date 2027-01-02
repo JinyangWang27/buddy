@@ -27,7 +27,7 @@ const NAME: &str = "ccusage";
 const OLDEST: Version = Version(20, 1, 0);
 /// How long it may take for its version and all days together, and then for each day by itself. 2.5 GB of transcripts took
 /// it half a second, and 1.4 at worst.
-const PATIENCE: Duration = Duration::from_secs(60);
+pub const PATIENCE: Duration = Duration::from_secs(60);
 /// Bytes of the answer. Half a year with five agents takes less than one MiB.
 const LONGEST: u64 = 64 * 1024 * 1024;
 /// Longest line of what it says on stderr that is shown, in characters.

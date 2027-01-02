@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{self, ErrorKind};
+use std::time::Duration;
 
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,9 @@ use crate::events::tokens::{Change, MOST_NAMED, OwnDays, SessionUse, key, used};
 use crate::events::{Event, Kind, Logs, SCHEMA};
 use crate::store::{Gap, Reader, Store};
 use crate::sync;
+
+/// How long to wait while another call writes a day, which takes some milliseconds.
+const PATIENCE: Duration = Duration::from_secs(5);
 
 /// What the user agrees to.
 const TERMS: &str = "\
@@ -53,8 +57,9 @@ pub fn on(is_agreed: bool) -> io::Result<()> {
         return say("Nothing was changed.");
     }
     let ccusage = ccusage::find(&store)?;
-    // So that `buddy tokens off` waits for this and then counts.
-    let lock = store.lock_tokens()?;
+    // Held while ccusage counts, so that a `buddy tokens off` that comes meanwhile waits and then has the last word. Without
+    // any patience, because this could otherwise turn it on after an `off` that waited too.
+    let lock = store.lock_tokens(Duration::ZERO)?;
     // Without an answer of ccusage, it stays off.
     let count = ccusage.count()?;
     store.turn_tokens_on(&serde_json::to_vec(&Switch::default())?)?;
@@ -79,7 +84,8 @@ fn in_days(days: usize) -> String {
 
 pub fn off() -> io::Result<()> {
     let store = Store::open()?;
-    let _lock = store.lock_tokens()?;
+    // `buddy tokens on` holds it until ccusage has answered.
+    let _lock = store.lock_tokens(ccusage::PATIENCE + PATIENCE)?;
     if !is_on(&store)? {
         return say("Buddy does not store tokens. Nothing was changed.");
     }
@@ -135,6 +141,7 @@ pub(super) fn store_days(
     let name = store.device_name(&device);
     let mut stored = 0;
     let mut failure = None;
+    let mut was_off = false;
     for day in days {
         let DayCount { agents, repeated } = match ccusage.day(count.version, day) {
             Ok(day) => day,
@@ -150,11 +157,14 @@ pub(super) fn store_days(
         };
         // Held until the day is written. Nothing that takes long happens meanwhile.
         let locked = store
-            .lock_tokens()
+            .lock_tokens(PATIENCE)
             .and_then(|lock| Ok((lock, is_on(store)?)));
         let _lock = match locked {
             Ok((lock, true)) => lock,
-            Ok((_, false)) => break,
+            Ok((_, false)) => {
+                was_off = true;
+                break;
+            }
             Err(e) => {
                 failure = Some(e);
                 break;
@@ -198,10 +208,11 @@ pub(super) fn store_days(
     if let Some(e) = failure {
         return Err(e);
     }
-    if is_compared {
+    // It may be on again, but not all days were compared.
+    if is_compared || was_off {
         return Ok(stored);
     }
-    let _lock = store.lock_tokens()?;
+    let _lock = store.lock_tokens(PATIENCE)?;
     if is_on(store)? {
         let switch = Switch { compared: Some(by) };
         store.turn_tokens_on(&serde_json::to_vec(&switch)?)?;

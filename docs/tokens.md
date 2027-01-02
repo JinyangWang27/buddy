@@ -67,7 +67,7 @@ Stored until 2027-01-01. Today is that of this device alone. Counted by ccusage 
 ```
 
 - **Nothing runs by itself.** Days are stored when you type `buddy tokens`. So do that before your agents delete their sessions, for Claude Code at least every four weeks.
-- **`buddy tokens off` stops it** on this device. What is stored stays, and `buddy tokens` again shows what your agents still keep, with one line about what is stored.
+- **`buddy tokens off` stops it** on this device. What is stored stays, and `buddy tokens` again shows what your agents still keep, with one line about what is stored. Nothing more is stored once the command has ended, also if another `buddy tokens` is still at work.
 - **With [sync](sync.md), the days of your devices add up.** Turn it on on each device that is to store its own. A device on which it is off still takes in the days of the others.
 - **Each day takes one more run of ccusage,** once. With 2.5 GB of sessions, that is about half a second for each, so the first time can take a minute or two. If you stop it, or if ccusage cannot answer for a day, the next call goes on.
 - **Nothing is stored while the log of this device [may have lost something](sync.md#a-log-that-lost-something)** that the sync repository still holds, or while that log cannot be read. `buddy tokens` then says what helps.
@@ -76,8 +76,8 @@ Stored until 2027-01-01. Today is that of this device alone. Counted by ccusage 
 
 Each device records for itself, for every agent and every day that is over, one count of the whole day. Three rules say which counts make the total:
 
-1. **Of one device's records of a day, that of the newest ccusage counts, and of those the highest.** A day is recorded again only if the new count would win by this rule, and only while ccusage still finds all of it: every session of the record, and none that now ends earlier. So a newer ccusage can correct a day also downward, and deleted sessions never lower one. Where ccusage does not say when a session was last active, nobody can tell whether it is whole, and the day only ever rises.
-2. **While ccusage warns that it may count usage of an agent twice, no recorded day of that agent is raised.** Its words for that are "may be counted twice". They are about Codex, where the tokens of a session move to the day of its fork if only the fork is left.
+1. **Of one device's records of a day, that of the newest ccusage counts, and of those the highest.** A day is recorded again only if the new count would win by this rule, and only while ccusage still finds all of it: every session of the record, and none that now ends earlier. So a newer ccusage can correct a day also downward, and deleted sessions never lower one. Where ccusage does not say when a session was last active, nobody can tell whether it is whole, and the day only ever rises. The same goes for a day that is [stored without its sessions](#what-stays-an-estimate), until a newer ccusage tells them apart and counts at least as much.
+2. **While ccusage warns that it may count usage of an agent twice, no recorded day of that agent is raised.** That holds also if it warns only when it is asked about that one day. Its words for that are "may be counted twice". They are about Codex, where the tokens of a session move to the day of its fork if only the fork is left.
 3. **The days of all devices are added, and only a session that several devices have counts once.** Equal numbers alone never make two days the same. Of the copies of a session, the one that reaches furthest into the day counts, because it is the most complete one. Only between equally complete ones does the newest ccusage decide, and then the highest number. ccusage does not say of every agent how far a session reaches, for Hermes Agent for example. Such a copy counts after one that has a time, and among them the highest number counts.
 
 Records are only ever added and never changed. The total is the same in whichever order they arrive, and if some arrive twice. [Decision 042](decisions/042-a-lifetime-of-tokens.md) gives the reasons.
@@ -100,7 +100,7 @@ A total over months and devices cannot be exact once the sessions are gone. Thes
 
 - **The percentages come from a simulation**: 75 days on two or three devices, made-up sessions that are deleted after 30 days, and the real ccusage. Real use can be worse.
 - **On a day that devices share in part, the split by model is an estimate too.** Nobody notes which session used which model, so each number gets smaller by the same factor.
-- **ccusage gives some sessions of Qwen Code as a whole on their last day.** On such a day, the day is stored without its sessions. Two devices that share one then both count it.
+- **ccusage gives some sessions of Qwen Code as a whole on their last day.** On such a day, the day is stored without its sessions. Two devices that share one then both count it, until a newer ccusage has told the sessions apart on both. If that one counts less, the day keeps the higher count without its sessions, because nobody can tell a correction from deleted sessions there.
 
 ## When there is no answer
 

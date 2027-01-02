@@ -122,7 +122,7 @@ After `buddy tokens on`, [`buddy tokens`](tokens.md#a-lifetime-of-tokens) writes
 - **It always holds the whole day,** and never what was added since an earlier one. An event is never changed. A later one may take its place.
 - **The tokens of the day are the sum of its sessions.** What they have beyond those of the models belongs to no model and is none of the four parts, such as some tokens of reasoning. A session counts with its total or with the sum of its four parts, whichever is higher, because for Codex the first can be lower.
 - **The name of a session is a hash of its ID,** FNV-1a with 64 bits, as 16 hexadecimal digits. Of an ID that is a path, only the last part counts. Two sessions with one name are added and count as one.
-- **If the sessions do not add up to the day,** as ccusage says it for some of Qwen Code, or if there are more than 4096, there is a single one that stands for the day: with the hash of the device ID as its name, all tokens of the day, and 0. No other device has that one.
+- **If the sessions do not add up to the day,** as ccusage says it for some of Qwen Code, or if there are more than 4096, there is a single one that stands for the day: with the hash of the device ID as its name, all tokens of the day, and 0. No other device has that one. A later event with the sessions takes its place if it counts more, or if a newer version counts the same.
 - **It leaves no bottle, earns no [XP](progression.md#what-earns-xp) and does not end a [nap](#napping).**
 - **The schema version stays 1.** Older versions skip the kind, and their sync takes the line in and sends it on unchanged. Tried with a build of version 0.7.0.
 

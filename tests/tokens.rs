@@ -1107,6 +1107,26 @@ fn turning_it_off_waits_for_what_is_being_written() {
     assert!(!device.is_on());
 }
 
+/// As long as another one holds the lock of the log, each write waits for 0.2 seconds. `off` comes while one does.
+#[test]
+fn no_day_is_still_being_written_when_it_is_off() {
+    let device = Device::new();
+    device.install_with_days();
+    let data = device.path("home/buddy");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("tokens.json"), "{}").unwrap();
+    let log = fs::File::create(data.join("log.lock")).unwrap();
+    log.lock().unwrap();
+    let run = device.start(&["--json"]);
+    wait_until("it asks for a day", || device.asked_for_days() > 0);
+    thread::sleep(Duration::from_millis(50));
+    device.said(&["off"]);
+    let stored = device.records();
+    assert!(run.wait_with_output().unwrap().status.success());
+    assert_eq!(device.records(), stored);
+    assert!(!device.is_on());
+}
+
 /// The one that comes later counts, also while the other one still waits for ccusage.
 #[cfg(unix)]
 #[test]
@@ -1118,7 +1138,16 @@ fn turning_it_off_while_it_is_being_turned_on_ends_with_off() {
     let on = device.start(&["on", "--yes"]);
     wait_until("it asks", || device.path("asked").exists());
     let off = device.start(&["off"]);
-    thread::sleep(Duration::from_millis(300));
+    // Another one does not wait, or it could come after `off` and turn it on for good.
+    let second = device.run(&["on", "--yes"]);
+    assert_eq!(second.status.code(), Some(1), "{second:?}");
+    let refused = String::from_utf8(second.stderr).unwrap();
+    assert!(
+        refused.contains("another `buddy tokens` is at work"),
+        "{refused}"
+    );
+    // ccusage may take longer than anything else that `off` waits for.
+    thread::sleep(Duration::from_millis(5_500));
     fs::write(device.path("go"), "").unwrap();
     let off = off.wait_with_output().unwrap();
     let said = String::from_utf8(off.stdout).unwrap();
