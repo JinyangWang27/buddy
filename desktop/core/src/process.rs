@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use crate::text;
 
-/// Most bytes of an answer that are read. One answer of `buddy open` or `buddy status` is far less.
-const LARGEST: u64 = 1024 * 1024;
+/// Most bytes that are kept of what a command says, the last ones. One answer of `buddy open` or `buddy status` is far less.
+const LARGEST: usize = 1024 * 1024;
 /// How long a command that changes something may take.
 pub const PATIENCE: Duration = Duration::from_secs(10);
 /// How long a pipe may stay open after the command itself has ended.
@@ -162,15 +162,20 @@ struct Output {
     reader: thread::JoinHandle<()>,
 }
 
-/// Reads a pipe while the command runs. A full one would stop it.
+/// Reads a pipe while the command runs, to its end: a full one would stop the command, and one that is closed could end it.
+/// Of a command that says more than `LARGEST`, such as one that compiles, the end is kept, where it says what went wrong.
 fn read_along(pipe: impl Read + Send + 'static) -> Output {
     let arrived = Arc::new(Mutex::new(Vec::new()));
     let output = Arc::clone(&arrived);
     let reader = thread::spawn(move || {
         // It takes what is there in one go, and waits only once that is used up.
-        let pipe = BufReader::new(pipe.take(LARGEST));
+        let pipe = BufReader::new(pipe);
         for byte in pipe.bytes().map_while(Result::ok) {
-            lock(&output).push(byte);
+            let mut arrived = lock(&output);
+            if arrived.len() == 2 * LARGEST {
+                arrived.drain(..LARGEST);
+            }
+            arrived.push(byte);
         }
     });
     Output { arrived, reader }
@@ -184,7 +189,8 @@ impl Output {
         while !self.reader.is_finished() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(5));
         }
-        std::mem::take(&mut lock(&self.arrived))
+        let mut said = std::mem::take(&mut *lock(&self.arrived));
+        said.split_off(said.len().saturating_sub(LARGEST))
     }
 }
 
@@ -263,6 +269,21 @@ mod tests {
                 stderr: b"noise\n".to_vec(),
             }
         );
+    }
+
+    #[test]
+    fn a_command_that_says_much_runs_to_its_end_which_is_kept() {
+        // On both pipes, each more than is kept twice.
+        let script = "head -c 2500000 /dev/zero; head -c 2500000 /dev/zero >&2; echo last; echo why >&2; exit 4";
+        let finished = run(sh(script), Duration::from_secs(20)).unwrap();
+        assert_eq!(finished.code, Some(4));
+        for (said, end) in [
+            (finished.stdout, &b"\0last\n"[..]),
+            (finished.stderr, b"\0why\n"),
+        ] {
+            assert_eq!(said.len(), LARGEST);
+            assert!(said.ends_with(end));
+        }
     }
 
     #[test]
