@@ -5,7 +5,7 @@ use std::io;
 use std::path::Path;
 
 use crate::base::stdio::say;
-use crate::events::{Added, MOST_FOLDERS, NoteFolder, called_folders};
+use crate::events::{Added, MOST_FOLDERS, NoteFolder, called_folders, find_folder};
 use crate::store::Store;
 
 fn unchanged(e: &io::Error) -> io::Error {
@@ -51,7 +51,7 @@ pub fn called(store: &Store, folder: &Path) -> io::Result<String> {
     // A list that cannot be read costs the note nothing but the longer name.
     let mut folders = store.note_folders().unwrap_or_default();
     let sought = Store::sought_folder(folder);
-    let listed = sought.and_then(|sought| folders.iter().position(|f| f.is_same(&sought)));
+    let listed = sought.and_then(|sought| find_folder(&folders, &sought));
     let path = match listed {
         Some(place) => folders[place].path.clone(),
         None => {

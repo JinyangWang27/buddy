@@ -66,10 +66,15 @@ pub fn add_folder(folders: &mut Vec<NoteFolder>, new: NoteFolder) -> Added {
     Added::New
 }
 
-/// Takes one folder out of the list and returns it. The one with the very path goes before another path to it.
+/// Where a folder is in the list. The one with the very path goes before another path to it.
+pub fn find_folder(folders: &[NoteFolder], sought: &NoteFolder) -> Option<usize> {
+    let exact = folders.iter().position(|folder| folder.path == sought.path);
+    exact.or_else(|| folders.iter().position(|folder| folder.is_same(sought)))
+}
+
+/// Takes one folder out of the list and returns it.
 pub fn remove_folder(folders: &mut Vec<NoteFolder>, gone: &NoteFolder) -> Option<NoteFolder> {
-    let exact = folders.iter().position(|folder| folder.path == gone.path);
-    let place = exact.or_else(|| folders.iter().position(|folder| folder.is_same(gone)))?;
+    let place = find_folder(folders, gone)?;
     Some(folders.remove(place))
 }
 

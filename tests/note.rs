@@ -1496,6 +1496,45 @@ fn folders_are_added_and_removed_and_each_change_says_what_it_did() {
     assert!(setup.path("docs").is_dir());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_note_is_for_the_folder_with_the_very_path_before_another_path_to_it() {
+    use std::os::unix::fs::symlink;
+    let setup = Setup::new();
+    let (web, docs) = (folder(&setup, "web"), folder(&setup, "docs"));
+    let link = setup.path("link");
+    symlink(&web, &link).unwrap();
+    assert_eq!(change(&setup, "--add-folder", &web).0, 0);
+    setup.notes(
+        &["--for=link", "a"],
+        "Noted in Buddy.md. It is for the folder web.",
+    );
+
+    // The link comes into the list while it leads elsewhere, and then leads to another folder there.
+    assert_eq!(change(&setup, "--remove-folder", &web).0, 0);
+    let listed = link.to_str().unwrap().to_string();
+    for path in [&listed, &docs] {
+        assert_eq!(change(&setup, "--add-folder", path).0, 0);
+    }
+    fs::remove_file(&link).unwrap();
+    symlink(&docs, &link).unwrap();
+    for (path, name) in [(&docs, "docs"), (&listed, "link")] {
+        let answer = format!("Noted in Buddy.md. It is for the folder {name}.");
+        setup.notes(&[&format!("--for={path}"), "a"], &answer);
+    }
+}
+
+/// macOS has no longer paths.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_folder_with_a_path_that_is_too_long_does_not_come_into_the_list() {
+    let setup = Setup::new();
+    let long = folder(&setup, &vec!["x".repeat(200); 6].join("/"));
+    let why = format!("the folder {long:?} has a path of more than 1024 bytes");
+    let expected = failed(&format!("buddy notes: {why}. The list stays as it is"));
+    assert_eq!(change(&setup, "--add-folder", &long), expected);
+}
+
 #[test]
 fn a_folder_that_cannot_be_used_does_not_come_into_the_list() {
     let setup = Setup::new();

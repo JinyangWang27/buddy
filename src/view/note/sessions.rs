@@ -2,12 +2,12 @@
 //! another program, such as the window of the desktop pet.
 
 use std::io::{self, ErrorKind, Write};
-use std::path::Path;
+use std::path::PathBuf;
 
 use serde::Serialize;
 
 use crate::agent::Agent;
-use crate::base::files::real_path;
+use crate::base::files::real_paths;
 use crate::base::names::is_id;
 use crate::base::stdio::say;
 use crate::base::text::cut;
@@ -106,11 +106,20 @@ fn put_into(folders: &[NoteFolder], sessions: &mut [Choice], store: &Store) {
     // Without the record, every session is there without a folder.
     let started = store.session_folders().unwrap_or_default();
     let host = Agent::WITH_MOD.name();
-    for session in sessions {
+    let place = |session: &String| {
         let mut own = started.iter().filter(|one| one.host == host);
-        let directory = own.find(|one| one.session == session.id);
-        let directory = directory.map(|one| real_path(Path::new(&one.folder)));
-        let folder = directory.and_then(|directory| folder_of(folders, &directory));
+        let started = own.find(|one| one.session == *session)?;
+        Some(PathBuf::from(&started.folder))
+    };
+    let (mut known, mut directories) = (Vec::new(), Vec::new());
+    for session in sessions {
+        if let Some(directory) = place(&session.id) {
+            known.push(session);
+            directories.push(directory);
+        }
+    }
+    for (session, directory) in known.into_iter().zip(real_paths(&directories)) {
+        let folder = folder_of(folders, &directory);
         session.folder = folder.map(|folder| folder.path.clone());
     }
 }

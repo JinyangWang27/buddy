@@ -3,11 +3,12 @@
 
 use std::io::{self, ErrorKind};
 use std::path::{self, Component, Path, PathBuf};
+use std::slice;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::base::files::{read_plain_if_any, real_path};
+use crate::base::files::{read_plain_if_any, real_path, real_paths};
 use crate::events::{Added, Event, NoteFolder, SessionFolder, add_folder, remove_folder};
 
 use super::{LONGEST_SESSION, Store};
@@ -34,7 +35,7 @@ struct Listed {
 fn full(folder: &Path) -> io::Result<PathBuf> {
     let full: PathBuf = path::absolute(folder)?.components().collect();
     match full.components().any(|part| part == Component::ParentDir) {
-        true => Ok(real_path(&full)),
+        true => Ok(real_paths(slice::from_ref(&full)).pop().unwrap_or(full)),
         false => Ok(full),
     }
 }
@@ -56,11 +57,13 @@ impl Store {
         let listed = listed.filter(|all| all.iter().all(|one| Path::new(&one.path).is_absolute()));
         let listed =
             listed.ok_or_else(|| unused("it is damaged, or a newer version of Buddy wrote it"))?;
-        let folder = |Listed { path }| NoteFolder {
-            real: real_path(Path::new(&path)),
-            path,
-        };
-        Ok(listed.into_iter().map(folder).collect())
+        let paths: Vec<PathBuf> = listed.iter().map(|one| PathBuf::from(&one.path)).collect();
+        let folder = |(Listed { path }, real)| NoteFolder { path, real };
+        Ok(listed
+            .into_iter()
+            .zip(real_paths(&paths))
+            .map(folder)
+            .collect())
     }
 
     /// A folder that a note can be for, or why it cannot. It has to be there.
@@ -92,7 +95,7 @@ impl Store {
         let path = full(folder).ok()?;
         Some(NoteFolder {
             path: path.to_str()?.into(),
-            real: real_path(&path),
+            real: real_paths(&[path]).pop()?,
         })
     }
 
