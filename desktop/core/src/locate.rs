@@ -275,7 +275,9 @@ mod tests {
         put(&dir.path().join(r"bin\buddy"));
         assert_eq!(find(), Ok(below_home.clone()));
         put(&on_path);
-        assert_eq!(find(), Ok(on_path));
+        assert_eq!(find(), Ok(on_path.clone()));
+        // Other programs have the same ending, such as `claude.exe`.
+        assert_eq!(super::on_path("buddy", &path), Some(on_path));
     }
 
     #[test]

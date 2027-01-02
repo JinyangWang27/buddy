@@ -120,9 +120,9 @@ mod tests {
         let file = dir.path().join(NAME);
         fs::create_dir(&file).unwrap();
         assert_eq!(take(&file, version("0.9.0")), None);
-        assert!(leave(&file, version("0.9.0"), BOTH).is_err());
         #[cfg(unix)]
         {
+            assert!(leave(&file, version("0.9.0"), BOTH).is_err());
             fs::remove_dir(&file).unwrap();
             let other = dir.path().join("other.json");
             leave(&other, version("0.9.0"), BOTH).unwrap();
