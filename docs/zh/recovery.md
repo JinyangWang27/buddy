@@ -175,11 +175,13 @@ buddy sync keep
 
 ## 另一个命令正在运行
 
-如果一个命令发现另一个命令正在工作，它最多等五秒。之后它什么都不改，并给出下面的某条提示。稍等片刻再试。
+如果一个命令发现另一个命令正在工作，它会等一会儿，多数命令最多等五秒。之后它什么都不改，并给出下面的某条提示。稍等片刻再试。
 
 | 提示 | 正在运行的是什么 |
 | --- | --- |
 | ``another `buddy hatch`, `buddy rename`, `buddy species` or `buddy evolve` is running`` | 其中一个命令，在另一个终端里 |
+| ``another `buddy look` is running``、``another `buddy pet add` is running`` 或 ``another `buddy learn` or `buddy forget` is running`` | 对应的那个命令，在另一个终端里 |
+| ``another `buddy tokens` is at work`` | 通常是另一个终端里的 `buddy tokens on`，它在等 ccusage。`buddy tokens off` 会为它等一分多钟，第二个 `buddy tokens on` 则完全不等。 |
 | ``another `buddy sync` is running`` | 一次同步，可能是自动开始的 |
 | ``events are being added to this device's log all the time`` | 智能体，它们写入得太频繁，`buddy sync restore` 一直轮不上 |
 | `` `buddy sync restore` is replacing this device's log `` | 就是这条命令 |

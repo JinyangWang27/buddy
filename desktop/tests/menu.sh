@@ -124,7 +124,6 @@ click() {
 }
 
 is_set() { tr -d ' \n' < "$settings" | grep --quiet --fixed-strings -- "$1"; }
-is_not_set() { ! is_set "$1"; }
 status_says() { "$buddy" status --json | grep --quiet --fixed-strings -- "$1"; }
 opened() { [ "$(cat "$BUDDY_HOME"/events/*.jsonl | grep --count '"kind":"opened"')" = "$1" ]; }
 surfaces() { [ "$(grep --count "$1" "$said")" = "$2" ]; }

@@ -48,8 +48,8 @@ const LONGEST_OWN: u64 = 2 * 1024 * 1024;
 
 /// How long a sync waits for another one, which may have started by itself.
 const SYNC_PATIENCE: Duration = Duration::from_secs(5);
-/// How long `buddy hatch`, `buddy rename` and `buddy species` wait for another one, which only has to read the logs and
-/// add a line.
+/// How long `buddy hatch`, `buddy rename`, `buddy species` and `buddy evolve` wait for another one, which only has to
+/// read the logs and add a line.
 const HATCH_PATIENCE: Duration = Duration::from_secs(5);
 /// Bytes of the file with all approvals, far more than any person gives.
 const LARGEST_RECIPES: u64 = 16 * 1024 * 1024;

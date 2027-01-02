@@ -89,7 +89,8 @@ These modules hold no rule of Buddy and use no other module of the crate.
 | `base::text` | domain | Take out of a text what could control the terminal or change the direction of a line, and say how long ago something was. |
 | `base::files` | infrastructure | Read a file that may not be there, replace one as a whole, with or without flushing it and with its permissions, and create files and folders for the user only. Shared by `store`, `sync::git`, `agent::config_file`, `appearance::pets` and `skills::recipes`. |
 | `base::program` | infrastructure | Find the command of a terminal: on the `PATH`, else where that terminal keeps it, or the first of several places where package managers put it. Or find the full path of a command on the `PATH`, without the folders in it that are not absolute. Shared by `terminal::rex`, `terminal::cmux`, `terminal::ghostty`, `terminal::tmux`, `skills::recipes` and `agent::ccusage`. |
-| `base::background` | infrastructure | Start a hidden command of this binary without waiting, leave the terminal, stop on signals, and tell the parent process. Shared by `sync`, `view::watch`, `view::open`, `view::frames`, `skills::run` and `base::child`. |
+| `base::background` | infrastructure | Start a hidden command of this binary without waiting, leave the terminal, stop on signals, and tell the parent process. Shared by `sync`, `view::watch`, `view::open`, `view::frames`, `skills::run`, `agent::ccusage` and `base::child`. |
+| `base::home` | infrastructure | The home directory of the user, and the folders that variables of the system name. A relative one counts as none. Shared by `store`, `terminal::rex`, `agent::connect`, `agent::hermes` and `base::child`. |
 | `base::time` | infrastructure | The clock, in milliseconds since the Unix epoch, how long a minute and a day are, and when something is due that is done again and again. |
 | `base::stdio` | infrastructure | Print what a command says, also when the reader left early, ask a question if there is a terminal, without counting what was typed before it, and tell whether the other end is closed. |
 | `base::child` | infrastructure | How a command ended, and how to end it with all it started. Runs one with a time limit, with stdout and stderr in a pipe each, or with both in one pipe and without a terminal. For the second, this binary starts itself, leaves the terminal and becomes the program. Shared by `sync::git`, `skills::run` and `agent::ccusage`. |
@@ -250,14 +251,14 @@ They may use every group.
 
 | Part | Layer | What it does |
 | --- | --- | --- |
-| `claude-mod/` | presentation | TypeScript. Keep `buddy frames` running, turn pixels into cells or an image, lay out text and run `buddy open` and `buddy note` when asked. No art, animation or session rules. |
+| `claude-mod/` | presentation | TypeScript. Keep `buddy frames` running, turn pixels into cells or an image, lay out text and run `buddy open`, `buddy note` and `buddy evolve` when asked. No art, animation or session rules. |
 | `desktop/` | presentation | Rust, with a page in JavaScript. The pet on the desktop, a workspace of its own. It draws what `buddy frames` sends, and around it effects with the numbers and colors that come with it, and runs commands of `buddy`. [Its page](../desktop/README.md#where-a-change-belongs) describes its core and the layers of its app. |
 
 They share no code with the CLI. [Recorded lines](../tests/contract/README.md) of the real binary hold the three together.
 
 ### Traits
 
-Introduce a trait where substitution or testing needs one. There are three, `Transport` in `sync::transport`, `Change` in `hatch` and `Protocol` in `view::images`.
+Introduce a trait where substitution or testing needs one. There are four, `Transport` in `sync::transport`, `Change` in `hatch`, `Protocol` in `view::images` and `Clock` in `view::frames`. `ReadFile` in `appearance::sheet` is only a name for a kind of function.
 
 ## Data directory
 
@@ -493,7 +494,7 @@ An MCP process lives for its client connection. No always-on service is required
 - [035 — A Buddy takes another form with its level](decisions/035-forms-by-level.md)
 - [036 — Modules by what they are for](decisions/036-modules-by-what-they-are-for.md)
 - [037 — Notes that come back with their session](decisions/037-notes-that-come-back.md)
-- [038 — An evolution is started by the user](decisions/038-an-evolution-is-started-by-the-user.md) (without playing it again so far)
+- [038 — An evolution is started by the user](decisions/038-an-evolution-is-started-by-the-user.md)
 - [039 — What the programs share](decisions/039-what-the-programs-share.md)
 - [040 — A site of the docs, in English and Chinese](decisions/040-a-site-of-the-docs.md)
 - [041 — Tokens, counted by ccusage](decisions/041-tokens-from-ccusage.md)

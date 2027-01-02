@@ -822,8 +822,8 @@ fn between_two_syncs_nothing_untrue_is_said_about_the_log() {
                 _ => panic!("{change}"),
             }
             let said = held_back(&store);
-            // The commands of sync say the same as `buddy status`, `hatch`, `rename` and `species`, which ask that
-            // function.
+            // The commands of sync say the same as `buddy status`, `hatch`, `rename`, `species` and `evolve`, which
+            // ask that function.
             let agrees = |said: Option<HeldBack>, place: &str| {
                 let (text, is_well) = report(&store, "x", 0);
                 let has_failed = Status::load(&store).failures > 0;
