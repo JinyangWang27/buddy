@@ -265,6 +265,8 @@ pub fn run(json: bool) -> io::Result<()> {
         Ok((count, _)) => (Some(count), None),
         Err(e) => (None, Some(e)),
     };
+    // The user may have turned it off meanwhile.
+    let is_storing = is_storing && stored::is_on(&store)?;
     let mut reader = store.reader();
     reader.poll();
     let until = last_day(reader.logs());

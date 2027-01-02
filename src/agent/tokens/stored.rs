@@ -6,13 +6,13 @@ use std::io::{self, ErrorKind};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::agent::ccusage::{self, AgentUse, Ccusage, Count, Day, ModelUse, Parts, key};
+use crate::agent::ccusage::{self, AgentUse, Ccusage, Count, Day, DayCount, ModelUse, Parts};
 use crate::base::names::new_id;
 use crate::base::stdio::{confirm, say};
 use crate::base::time;
-use crate::events::tokens::{Change, MOST_NAMED, OwnDays, SessionUse, used};
+use crate::events::tokens::{Change, MOST_NAMED, OwnDays, SessionUse, key, used};
 use crate::events::{Event, Kind, Logs, SCHEMA};
-use crate::store::{Gap, Store};
+use crate::store::{Gap, Reader, Store};
 use crate::sync;
 
 /// What the user agrees to.
@@ -52,15 +52,21 @@ pub fn on(is_agreed: bool) -> io::Result<()> {
     if !(is_agreed || confirm("Store them?")?) {
         return say("Nothing was changed.");
     }
-    // Without an answer of ccusage, it stays off.
     let ccusage = ccusage::find(&store)?;
+    // So that `buddy tokens off` waits for this and then counts.
+    let lock = store.lock_tokens()?;
+    // Without an answer of ccusage, it stays off.
     let count = ccusage.count()?;
     store.turn_tokens_on(&serde_json::to_vec(&Switch::default())?)?;
+    drop(lock);
     say("\nBuddy stores the tokens of each day from now on.")?;
     let today = super::today(time::now());
     let stored = store_days(&store, &ccusage, &count, today, |days| {
         say(&format!("Asking ccusage about {}.", in_days(days)))
     })?;
+    if !is_on(&store)? {
+        return say("It was turned off meanwhile.");
+    }
     say(&match stored {
         0 => "No day was new.".into(),
         days => format!("{} stored. `buddy tokens` shows the total.", in_days(days)),
@@ -73,6 +79,7 @@ fn in_days(days: usize) -> String {
 
 pub fn off() -> io::Result<()> {
     let store = Store::open()?;
+    let _lock = store.lock_tokens()?;
     if !is_on(&store)? {
         return say("Buddy does not store tokens. Nothing was changed.");
     }
@@ -85,8 +92,8 @@ pub fn off() -> io::Result<()> {
 /// ask for, if any.
 ///
 /// Each day is written by itself, so what is done stays if this is stopped, and the next call goes on. One that ccusage
-/// cannot answer keeps no other from being stored, because the sessions of those may be gone soon. Of two calls at once,
-/// both may record a day, and it counts once.
+/// cannot answer keeps no other from being stored, because the sessions of those may be gone soon. While ccusage is asked,
+/// another call may store days or turn this off, so each day is looked at again before it is written.
 pub(super) fn store_days(
     store: &Store,
     ccusage: &Ccusage,
@@ -101,13 +108,7 @@ pub(super) fn store_days(
     }
     let device = store.device()?;
     let mut reader = store.reader();
-    reader.poll();
-    // Only what this device has recorded itself tells what is due.
-    let is_own = |gap: &&Gap| gap.is_of_all_logs() || gap.is_of_whole_log(&device);
-    if let Some(gap) = reader.gaps().iter().find(is_own) {
-        return Err(io::Error::other(format!("no day was stored: {gap}")));
-    }
-    let own = OwnDays::of(reader.logs(), &device);
+    let own = own_days(&mut reader, &device)?;
     let by = format!("ccusage {}", count.version);
     let switch = store.tokens_switch()?.unwrap_or_default();
     let switch: Switch = serde_json::from_slice(&switch).unwrap_or_default();
@@ -119,7 +120,7 @@ pub(super) fn store_days(
         match own.change(place, count.version, used.total, may_repeat(used)) {
             Some(Change::New) => used.total > 0,
             Some(Change::Higher) => true,
-            Some(Change::Lower) => !is_compared,
+            Some(Change::Lower | Change::Same) => !is_compared,
             None => false,
         }
     };
@@ -135,8 +136,8 @@ pub(super) fn store_days(
     let mut stored = 0;
     let mut failure = None;
     for day in days {
-        let agents = match ccusage.day(count.version, day) {
-            Ok(agents) => agents,
+        let DayCount { agents, repeated } = match ccusage.day(count.version, day) {
+            Ok(day) => day,
             // None of the others would do better.
             Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::TimedOut) => {
                 failure = Some(e);
@@ -147,9 +148,28 @@ pub(super) fn store_days(
                 continue;
             }
         };
+        // Held until the day is written. Nothing that takes long happens meanwhile.
+        let locked = store
+            .lock_tokens()
+            .and_then(|lock| Ok((lock, is_on(store)?)));
+        let _lock = match locked {
+            Ok((lock, true)) => lock,
+            Ok((_, false)) => break,
+            Err(e) => {
+                failure = Some(e);
+                break;
+            }
+        };
+        let own = match own_days(&mut reader, &device) {
+            Ok(own) => own,
+            Err(e) => {
+                failure = Some(e);
+                break;
+            }
+        };
         let events = agents.into_iter().filter(|used| used.total > 0);
         let events = events.filter_map(|used| {
-            let may_repeat = may_repeat(&used);
+            let may_repeat = may_repeat(&used) || repeated.contains(&used.agent);
             let event = Event {
                 schema: SCHEMA,
                 id: new_id(),
@@ -164,10 +184,6 @@ pub(super) fn store_days(
             own.is_due(&event, may_repeat).then_some(event)
         });
         let events: Vec<_> = events.collect();
-        // The user may have turned it off meanwhile.
-        if !is_on(store)? {
-            break;
-        }
         if !events.is_empty() {
             if let Err(e) = store.append_all(&device, &events) {
                 failure = Some(e);
@@ -182,11 +198,25 @@ pub(super) fn store_days(
     if let Some(e) = failure {
         return Err(e);
     }
-    if !is_compared && is_on(store)? {
+    if is_compared {
+        return Ok(stored);
+    }
+    let _lock = store.lock_tokens()?;
+    if is_on(store)? {
         let switch = Switch { compared: Some(by) };
         store.turn_tokens_on(&serde_json::to_vec(&switch)?)?;
     }
     Ok(stored)
+}
+
+/// What this device has recorded so far. Only that tells what is due, so a log of another device may be unreadable.
+fn own_days<'a>(reader: &'a mut Reader, device: &str) -> io::Result<OwnDays<'a>> {
+    reader.poll();
+    let is_own = |gap: &&Gap| gap.is_of_all_logs() || gap.is_of_whole_log(device);
+    if let Some(gap) = reader.gaps().iter().find(is_own) {
+        return Err(io::Error::other(format!("no day was stored: {gap}")));
+    }
+    Ok(OwnDays::of(reader.logs(), device))
 }
 
 fn kind(used: AgentUse, day: Date, by: &str, device: &str) -> Kind {

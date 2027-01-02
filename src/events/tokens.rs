@@ -61,6 +61,17 @@ impl From<SessionUse> for [u64; 2] {
     }
 }
 
+/// The name of a session in the event log: a fixed hash (FNV-1a) of its ID. An ID would fill the log, and no part of it
+/// would do: those of Codex begin with the time, and those of some of Hermes end with it. For Codex, ccusage gives the path
+/// of a file below its folder. Only the last part is the same on every device.
+pub fn key(session: &str) -> String {
+    let last = session.rsplit(['/', '\\']).next().unwrap_or(session);
+    let hash = last.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
+}
+
 /// A count of one agent's day on one device, as its event holds it.
 struct Record<'a> {
     event: &'a Event,
@@ -91,6 +102,11 @@ impl<'a> Record<'a> {
             models,
             sessions,
         })
+    }
+
+    /// Whether the day stands as one session of its own, because nobody could tell its sessions.
+    fn is_whole_day(&self) -> bool {
+        self.sessions.len() == 1 && self.sessions.contains_key(&key(&self.event.device))
     }
 
     fn total(&self) -> u64 {
@@ -230,6 +246,8 @@ pub enum Change {
     Higher,
     /// A newer version counts less. That is a correction, or a part of the transcripts is gone.
     Lower,
+    /// A newer version counts the same, and only the total of the day was recorded. It may know the sessions.
+    Same,
 }
 
 /// What one device has recorded, to tell what it should record next.
@@ -265,6 +283,8 @@ impl<'a> OwnDays<'a> {
             Some(Change::Higher)
         } else if version > old.version && total < was {
             Some(Change::Lower)
+        } else if version > old.version && total == was && old.is_whole_day() {
+            Some(Change::Same)
         } else {
             None
         }
@@ -282,6 +302,11 @@ impl<'a> OwnDays<'a> {
             return false;
         };
         self.0.get(&place).is_none_or(|old| {
+            if old.is_whole_day() {
+                // It names no session that could be missing now. So a count that is not lower loses nothing, and of a lower
+                // one, nobody can tell why it is.
+                return change == Change::Higher || change == Change::Same && !new.is_whole_day();
+            }
             // Nothing shows that a lower count is complete if the program does not say how far a session reaches.
             let needed = u64::from(change == Change::Lower);
             old.sessions.iter().all(|(session, old)| {
@@ -378,6 +403,16 @@ mod tests {
             assert_eq!(Version::parse(said), version, "{said:?}");
         }
         assert!(Version(20, 0, 46) < Version(20, 1, 0) && Version(20, 1, 9) < Version(20, 1, 10));
+    }
+
+    /// The key is in the logs of all devices, so it may never change.
+    #[test]
+    fn the_key_of_a_session_is_the_same_on_every_device() {
+        assert_eq!(key(""), "cbf29ce484222325");
+        assert_eq!(key("a"), "af63dc4c8601ec8c");
+        for path in ["2026/12/31/a", r"2026\12\31\a"] {
+            assert_eq!(key(path), key("a"));
+        }
     }
 
     #[test]
@@ -515,6 +550,106 @@ mod tests {
         let own = OwnDays::of(&logs, "a");
         assert!(!own.is_due(&record("a", "2", NEW, &[("x", 400, 0)]), false));
         assert!(own.is_due(&record("a", "2", NEW, &[("x", 600, 0)]), false));
+    }
+
+    /// Such as one with a session of Qwen Code that went on for days. A later version may tell the sessions apart.
+    #[test]
+    fn a_day_without_its_sessions_gets_them_later_and_is_never_frozen_by_that() {
+        let whole =
+            |device: &str, id, by, tokens| record(device, id, by, &[(&key(device), tokens, 0)]);
+        let named = |id, by, x, y| record("a", id, by, &[("x", x, 50), ("y", y, 60)]);
+        let is_due = |old: &Event, new: &Event, may_repeat| {
+            OwnDays::of(&logs(std::slice::from_ref(old)), "a").is_due(new, may_repeat)
+        };
+        let old = whole("a", "1", OLD, 500);
+        for (new, due, due_if_warned, why) in [
+            (
+                named("2", NEW, 200, 300),
+                true,
+                true,
+                "the same, now with its sessions",
+            ),
+            (
+                named("2", NEW, 200, 400),
+                true,
+                false,
+                "more, with its sessions",
+            ),
+            (
+                named("2", OLD, 200, 400),
+                true,
+                false,
+                "more by the same version",
+            ),
+            (
+                whole("a", "2", NEW, 600),
+                true,
+                false,
+                "more, still without them",
+            ),
+            (
+                named("2", NEW, 200, 200),
+                false,
+                false,
+                "less, and a session may be gone",
+            ),
+            (
+                whole("a", "2", NEW, 400),
+                false,
+                false,
+                "less, and nobody knows why",
+            ),
+            (whole("a", "2", NEW, 500), false, false, "nothing is new"),
+            (
+                named("2", OLD, 200, 300),
+                false,
+                false,
+                "the ID would decide",
+            ),
+        ] {
+            assert_eq!(is_due(&old, &new, false), due, "{why}");
+            assert_eq!(
+                is_due(&old, &new, true),
+                due_if_warned,
+                "{why}, with a warning"
+            );
+            if due {
+                let counted = total(std::slice::from_ref(&new));
+                assert_eq!(total(&[new.clone(), old.clone()]), counted, "{why}");
+                assert_eq!(total(&[old.clone(), new]), counted, "{why}");
+            }
+        }
+        // From then on, it is corrected like any other day.
+        let known = named("2", NEW, 200, 300);
+        assert!(is_due(
+            &known,
+            &named("3", "ccusage 20.2.0", 200, 250),
+            false
+        ));
+        // The other way round, nobody can tell whether every session is still there. The day keeps what it has.
+        for tokens in [400, 500, 600] {
+            assert!(!is_due(
+                &known,
+                &whole("a", "3", "ccusage 20.2.0", tokens),
+                false
+            ));
+        }
+
+        // Another device has the same two sessions. They count twice only until both have told them apart.
+        let other = whole("b", "4", OLD, 500);
+        let mut other_known = known.clone();
+        (other_known.id, other_known.device) = ("5".into(), "b".into());
+        for (events, sum) in [
+            (vec![&old, &other], 1_000),
+            (vec![&old, &known, &other], 1_000),
+            (vec![&old, &other, &other_known], 1_000),
+            (vec![&old, &known, &other, &other_known], 500),
+        ] {
+            let mut events: Vec<_> = events.into_iter().cloned().collect();
+            assert_eq!(total(&events), sum);
+            events.reverse();
+            assert_eq!(total(&events), sum);
+        }
     }
 
     #[test]

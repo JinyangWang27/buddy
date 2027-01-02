@@ -10,7 +10,9 @@ use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
@@ -69,6 +71,7 @@ echo "$CCUSAGE_TELEMETRY_DISABLED$LOG_LEVEL" > "$dir/telemetry"
 /bin/cat ccusage.json > "$dir/settings"
 if [ -e "$dir/complaint" ]; then /bin/cat "$dir/complaint" >&2; fi
 if [ -e "$dir/fails" ]; then exit 3; fi
+if [ -e "$dir/daily.sh" ]; then . "$dir/daily.sh"; fi
 /bin/cat "$dir/daily.json""#,
         );
         #[cfg(windows)]
@@ -188,6 +191,31 @@ if [ -e "$dir/fails" ]; then exit 3; fi
         }
     }
 
+    /// From now on, it gives no sessions for this day, as for one with a session of Qwen Code that went on for days.
+    fn hides_sessions(&self, day: &str) {
+        let path = self.path(&format!("day-{day}.json"));
+        let mut answer: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        answer["session"] = json!([]);
+        fs::write(path, answer.to_string()).unwrap();
+    }
+
+    /// The same lock as that of `buddy tokens`, as if another one held it.
+    fn lock(&self) -> fs::File {
+        let lock = fs::File::create(self.path("home/buddy/tokens.lock")).unwrap();
+        lock.lock().unwrap();
+        lock
+    }
+
+    fn start(&self, args: &[&str]) -> Child {
+        let mut command = self.command(self.path("bin").as_os_str(), args);
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        command.spawn().unwrap()
+    }
+
+    fn is_on(&self) -> bool {
+        self.path("home/buddy/tokens.json").exists()
+    }
+
     /// How often ccusage was asked for one day since `knows`.
     fn asked_for_days(&self) -> usize {
         let all = fs::read_to_string(self.path("all-arguments")).unwrap_or_default();
@@ -244,6 +272,15 @@ if [ -e "$dir/fails" ]; then exit 3; fi
             }
         }
         files
+    }
+}
+
+/// Waits until this is so. Only a failing test waits long.
+fn wait_until(what: &str, is_so: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !is_so() {
+        assert!(start.elapsed() < Duration::from_secs(30), "{what}");
+        thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -470,10 +507,6 @@ fn what_ccusage_starts_does_not_come_from_the_working_directory_either() {
 #[cfg(unix)]
 #[test]
 fn a_signal_ends_ccusage_too() {
-    use std::process::Stdio;
-    use std::thread;
-    use std::time::{Duration, Instant};
-
     use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 
     let device = Device::new();
@@ -1021,4 +1054,182 @@ fn only_a_clear_yes_in_the_terminal_turns_it_on() {
     device.said(&["off"]);
     assert!(device.said(&["on", "--yes"]).ends_with("No day was new.\n"));
     assert_eq!(device.records().len(), 4);
+}
+
+/// Whoever holds the lock may turn it off. What waits for the lock then finds that, and neither stores the day that it has
+/// asked for nor turns it on again.
+#[test]
+fn a_run_that_goes_on_after_it_was_turned_off_stores_nothing_and_leaves_it_off() {
+    let device = Device::new();
+    device.install_with_days();
+    fs::create_dir_all(device.path("home/buddy")).unwrap();
+    // One with days to store, and one that only has to note the version.
+    for is_stored in [false, true] {
+        fs::write(device.path("home/buddy/tokens.json"), "{}").unwrap();
+        let before = device.records();
+        assert_eq!(before.len(), if is_stored { 4 } else { 0 });
+        let lock = device.lock();
+        let run = device.start(&["--json"]);
+        wait_until("it asks", || device.path("arguments").exists());
+        // Time to go on as far as it can.
+        thread::sleep(Duration::from_millis(500));
+        assert_eq!(device.records(), before, "it did not wait");
+        fs::remove_file(device.path("home/buddy/tokens.json")).unwrap();
+        drop(lock);
+        let output = run.wait_with_output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(device.records(), before);
+        assert!(!device.is_on(), "it was turned on again");
+        let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(answer["storing"], false);
+        fs::remove_file(device.path("arguments")).unwrap();
+        // Now with nothing in between.
+        fs::write(device.path("home/buddy/tokens.json"), "{}").unwrap();
+        device.said(&[]);
+        assert!(device.is_on());
+        fs::remove_file(device.path("arguments")).unwrap();
+    }
+}
+
+/// Otherwise it would return while a day is being written.
+#[test]
+fn turning_it_off_waits_for_what_is_being_written() {
+    let device = Device::new();
+    device.install_with_days();
+    device.said(&["on", "--yes"]);
+    let lock = device.lock();
+    let mut off = device.start(&["off"]);
+    thread::sleep(Duration::from_millis(500));
+    assert!(off.try_wait().unwrap().is_none(), "it did not wait");
+    assert!(device.is_on());
+    drop(lock);
+    assert!(off.wait().unwrap().success());
+    assert!(!device.is_on());
+}
+
+/// The one that comes later counts, also while the other one still waits for ccusage.
+#[cfg(unix)]
+#[test]
+fn turning_it_off_while_it_is_being_turned_on_ends_with_off() {
+    let device = Device::new();
+    device.install_with_days();
+    let wait = r#"> "$dir/asked"; while [ ! -e "$dir/go" ]; do /bin/sleep 0.01; done"#;
+    fs::write(device.path("daily.sh"), wait).unwrap();
+    let on = device.start(&["on", "--yes"]);
+    wait_until("it asks", || device.path("asked").exists());
+    let off = device.start(&["off"]);
+    thread::sleep(Duration::from_millis(300));
+    fs::write(device.path("go"), "").unwrap();
+    let off = off.wait_with_output().unwrap();
+    let said = String::from_utf8(off.stdout).unwrap();
+    assert!(said.starts_with("Buddy stores no more tokens."), "{said}");
+    let stored = device.records().len();
+    assert!(on.wait_with_output().unwrap().status.success());
+    assert_eq!(device.records().len(), stored);
+    assert!(!device.is_on());
+}
+
+/// Nothing decides here which one is faster, so each round can end in another way. Whatever the order is, nothing may come
+/// after `off` has returned, and no day may be there twice.
+#[test]
+fn several_runs_at_once_store_each_day_once_and_nothing_after_it_was_turned_off() {
+    let device = Device::new();
+    let dates: Vec<_> = (1..=28).map(|day| format!("2026-11-{day:02}")).collect();
+    let days: Vec<(&str, &[Session])> = dates
+        .iter()
+        .map(|date| (date.as_str(), &[("x", 500, 60)][..]))
+        .collect();
+    device.knows("20.1.8", &days);
+    for pause in [0, 40, 80, 120, 160] {
+        let data = device.path("home/buddy");
+        if data.exists() {
+            fs::remove_dir_all(&data).unwrap();
+        }
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("tokens.json"), "{}").unwrap();
+        let runs: Vec<_> = (0..3).map(|_| device.start(&["--json"])).collect();
+        thread::sleep(Duration::from_millis(pause));
+        device.said(&["off"]);
+        let stored = device.records().len();
+        for run in runs {
+            let output = run.wait_with_output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+        }
+        assert_eq!(device.records().len(), stored, "after {pause} ms");
+        assert!(!device.is_on(), "after {pause} ms");
+    }
+    fs::write(device.path("home/buddy/tokens.json"), "{}").unwrap();
+    let runs: Vec<_> = (0..3).map(|_| device.start(&["--json"])).collect();
+    for run in runs {
+        assert!(run.wait_with_output().unwrap().status.success());
+    }
+    let mut stored: Vec<_> = device
+        .records()
+        .iter()
+        .map(|r| r["day"].to_string())
+        .collect();
+    assert_eq!(stored.len(), dates.len());
+    stored.sort();
+    stored.dedup();
+    assert_eq!(stored.len(), dates.len());
+}
+
+/// A session can go between the two answers. The first one then has no warning yet, and the count of the day is the one
+/// that must not be stored.
+#[cfg(unix)]
+#[test]
+fn a_warning_that_only_comes_with_the_answer_for_a_day_keeps_that_day_from_rising() {
+    const DAY: &str = "2026-12-30";
+    let device = Device::new();
+    let total = || device.lifetime()["all"]["total"].as_u64().unwrap();
+    device.knows("20.1.8", &[(DAY, &[("x", 500, 60)])]);
+    device.said(&["on", "--yes"]);
+    device.knows(
+        "20.1.8",
+        &[(DAY, &[("x", 900, 60)]), ("2026-12-31", &[("y", 70, 60)])],
+    );
+    let warning =
+        "echo 'WARN  claude: could not find a parent. Replayed usage may be counted twice.' >&2";
+    for day in [DAY, "2026-12-31"] {
+        fs::write(device.path(&format!("day-{day}.sh")), warning).unwrap();
+    }
+    // The new day is stored all the same.
+    assert_eq!(total(), 570);
+    assert_eq!(device.records().len(), 2);
+    // A warning about another agent is none about this one.
+    let other = warning.replace("claude", "codex");
+    fs::write(device.path(&format!("day-{DAY}.sh")), other).unwrap();
+    assert_eq!(total(), 970);
+}
+
+/// The same for the command as `a_day_without_its_sessions_gets_them_later_and_is_never_frozen_by_that` for the rules.
+#[test]
+fn a_day_that_was_stored_without_its_sessions_gets_them_from_a_newer_ccusage() {
+    const DAY: &str = "2026-12-30";
+    let device = Device::new();
+    let total = || device.lifetime()["all"]["total"].as_u64().unwrap();
+    let sessions = || {
+        device.records().last().unwrap()["sessions"]
+            .as_object()
+            .unwrap()
+            .len()
+    };
+    device.knows("20.1.8", &[(DAY, &[("x", 500, 60), ("y", 700, 90)])]);
+    device.hides_sessions(DAY);
+    device.said(&["on", "--yes"]);
+    assert_eq!((total(), sessions(), device.records().len()), (1_200, 1, 1));
+    // A newer one that cannot tell them apart either changes nothing, and is asked once.
+    device.knows("20.1.9", &[(DAY, &[("x", 500, 60), ("y", 700, 90)])]);
+    device.hides_sessions(DAY);
+    assert_eq!(
+        (total(), total(), device.asked_for_days()),
+        (1_200, 1_200, 1)
+    );
+    assert_eq!(device.records().len(), 1);
+    // The next one can, with the same total.
+    device.knows("20.2.0", &[(DAY, &[("x", 500, 60), ("y", 700, 90)])]);
+    assert_eq!((total(), sessions(), device.records().len()), (1_200, 2, 2));
+    // And then it is corrected like any other day.
+    device.knows("20.3.0", &[(DAY, &[("x", 500, 60), ("y", 600, 90)])]);
+    assert_eq!((total(), sessions(), device.records().len()), (1_100, 2, 3));
 }

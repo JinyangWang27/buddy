@@ -18,7 +18,7 @@ use crate::base::background::cancelled_by_signals;
 use crate::base::child::{self, Answer, End, Limits};
 use crate::base::program::on_path;
 use crate::base::text::{clean, cut};
-use crate::events::tokens::{SessionUse, Version};
+use crate::events::tokens::{SessionUse, Version, key};
 use crate::store::Store;
 
 const NAME: &str = "ccusage";
@@ -140,6 +140,14 @@ pub struct Count {
     pub repeated: BTreeSet<String>,
 }
 
+/// What it says about one day.
+pub struct DayCount {
+    /// Empty if nothing of the day is left.
+    pub agents: Vec<AgentUse>,
+    /// As in `Count`. A session may have gone since that one, so this answer can have a warning that the other had not.
+    pub repeated: BTreeSet<String>,
+}
+
 /// The ccusage of this user, ready to be asked.
 pub struct Ccusage {
     program: PathBuf,
@@ -168,8 +176,8 @@ impl Ccusage {
         self.run().count()
     }
 
-    /// One day, with the sessions of each agent. Empty if nothing of it is left.
-    pub fn day(&self, version: Version, date: Date) -> io::Result<Vec<AgentUse>> {
+    /// One day, with the sessions of each agent.
+    pub fn day(&self, version: Version, date: Date) -> io::Result<DayCount> {
         self.run().day(version, date)
     }
 
@@ -210,17 +218,20 @@ impl Run<'_> {
         })
     }
 
-    fn day(&self, version: Version, date: Date) -> io::Result<Vec<AgentUse>> {
+    fn day(&self, version: Version, date: Date) -> io::Result<DayCount> {
         let day = date.to_string();
         let limits = ["--since", &day, "--until", &day];
         let answer = self.ask(&[QUESTION, &SESSIONS, &limits].concat())?;
         let days = read(&answer.output).map_err(|why| self.not_understood(version, &why))?;
-        match days.into_iter().next() {
-            Some(day) if day.date != date => {
-                Err(self.not_understood(version, "it is about another day"))
-            }
-            day => Ok(day.map(|day| day.agents).unwrap_or_default()),
+        let day = days.into_iter().next();
+        if day.as_ref().is_some_and(|day| day.date != date) {
+            return Err(self.not_understood(version, "it is about another day"));
         }
+        answer.complaint.wait();
+        Ok(DayCount {
+            agents: day.map(|day| day.agents).unwrap_or_default(),
+            repeated: repeated(&answer.complaint.said().0),
+        })
     }
 
     fn not_understood(&self, version: Version, why: &str) -> io::Error {
@@ -341,17 +352,6 @@ fn repeated(complaint: &str) -> BTreeSet<String> {
         .filter(|line| line.contains(REPEATED))
         .filter_map(|line| line.split_once(':'));
     agents.map(|(agent, _)| agent.trim().to_owned()).collect()
-}
-
-/// The name of a session in the event log: a fixed hash (FNV-1a) of its ID. An ID would fill the log, and no part of it
-/// would do: those of Codex begin with the time, and those of some of Hermes end with it. For Codex, ccusage gives the path
-/// of a file below its folder. Only the last part is the same on every device.
-pub fn key(session: &str) -> String {
-    let last = session.rsplit(['/', '\\']).next().unwrap_or(session);
-    let hash = last.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    });
-    format!("{hash:016x}")
 }
 
 /// `None` if that is more than a number can hold, which no count is.
@@ -622,16 +622,6 @@ mod tests {
         // It gives a session of Qwen Code as a whole on its last day, also with what was used on others.
         assert!(codex(|s| s["totalTokens"] = json!(6_201)).is_empty());
         assert!(codex(|s| s["agent"] = json!("other")).is_empty());
-    }
-
-    /// The key is in the logs of all devices, so it may never change.
-    #[test]
-    fn the_key_of_a_session_is_the_same_on_every_device() {
-        assert_eq!(key(""), "cbf29ce484222325");
-        assert_eq!(key("a"), "af63dc4c8601ec8c");
-        for path in ["2026/12/31/a", r"2026\12\31\a"] {
-            assert_eq!(key(path), key("a"));
-        }
     }
 
     #[test]

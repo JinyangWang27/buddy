@@ -57,6 +57,9 @@ const LARGEST_RECIPES: u64 = 16 * 1024 * 1024;
 const RECIPES_PATIENCE: Duration = Duration::from_secs(5);
 /// The same for `buddy look`, which only replaces a file of a few bytes.
 const FORM_PATIENCE: Duration = Duration::from_secs(1);
+/// The same for `buddy tokens`, which holds it while it writes the days that ccusage has counted, and for `buddy tokens on`
+/// until ccusage has answered once.
+const TOKENS_PATIENCE: Duration = Duration::from_secs(5);
 /// The same for `buddy pet add`, which writes a sheet of up to 32 MB.
 const PETS_PATIENCE: Duration = Duration::from_secs(5);
 
@@ -570,12 +573,21 @@ impl Store {
         self.read_kept(&self.tokens_file())
     }
 
-    /// Of two that replace it at once, either one is kept, and both say that it is on.
+    /// Held from looking whether it is on until what depends on that is written: a stored day or the switch itself. So once
+    /// it was turned off, nothing that began before stores a day or turns it on again.
+    pub fn lock_tokens(&self) -> io::Result<File> {
+        self.prepare_home()?;
+        let busy = "another `buddy tokens` is writing. Try again in a moment";
+        self.lock("tokens.lock", busy, TOKENS_PATIENCE)
+    }
+
+    /// The caller holds the lock from `lock_tokens`.
     pub fn turn_tokens_on(&self, state: &[u8]) -> io::Result<()> {
         let replaced = self.replace_unlocked(&self.tokens_file(), state);
         replaced.map_err(|e| unwritable("tokens.json", &e))
     }
 
+    /// The same.
     pub fn turn_tokens_off(&self) -> io::Result<()> {
         let taken = take_away(&self.tokens_file());
         taken.map_err(|e| unwritable("tokens.json", &e))
