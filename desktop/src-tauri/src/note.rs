@@ -4,13 +4,16 @@
 //! It is made when it is first wanted, and hidden when it is closed. So the text is only in its page, and is still there
 //! the next time. Nothing of it is logged or kept in the state.
 
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread;
 
-use buddy_desktop_core::note;
+use buddy_desktop_core::note::{self, Whom, folders, sessions};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, Webview, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Webview, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::present::{self, tell};
 use crate::state::{NOTE, Shared};
@@ -95,9 +98,13 @@ fn show(app: &AppHandle) {
     }
     platform::remember_front();
     let _ = window.show();
+    give_keyboard(&window);
+}
+
+fn give_keyboard(window: &WebviewWindow) {
     let _ = window.set_focus();
     // Also within the window, whose page may not have had it yet.
-    let _ = AsRef::<Webview>::as_ref(&window).set_focus();
+    let _ = AsRef::<Webview>::as_ref(window).set_focus();
 }
 
 /// Hides the window with all that is typed in it. On the main thread.
@@ -107,26 +114,81 @@ pub fn close(app: &AppHandle) {
     }
 }
 
-/// Asks `buddy` for the sessions that a note can be taken for. The window is open by then and does not wait for this.
-pub async fn sessions(app: &AppHandle) -> Option<Vec<note::sessions::Session>> {
-    let (answer, mut result) = tauri::async_runtime::channel(1);
-    run_buddy(
-        app,
-        |buddy, env| Ok(note::sessions::list(buddy, env)),
-        move |_, listed| {
-            let _ = answer.try_send(listed.ok().flatten());
-        },
-    );
-    result.recv().await.flatten()
+fn ended<T>() -> Result<T, String> {
+    Err("The app is about to end.".into())
 }
 
-/// Runs `buddy note` with this text, for this session if there is one. Once that worked, the window goes. If it did not,
+/// What came of a command of `buddy`, for the page.
+async fn answer<T: Send + 'static>(
+    app: &AppHandle,
+    run: impl FnOnce(&Path, &[(OsString, OsString)]) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let (answer, mut result) = tauri::async_runtime::channel(1);
+    run_buddy(app, run, move |_, came| {
+        let _ = answer.try_send(came);
+    });
+    result.recv().await.unwrap_or_else(ended)
+}
+
+/// Asks `buddy` what a note can be taken for. The window is open by then and does not wait for this.
+pub async fn listed(app: &AppHandle) -> Option<sessions::Listed> {
+    let listed = answer(app, |buddy, env| Ok(sessions::list(buddy, env)));
+    listed.await.ok().flatten()
+}
+
+/// Lets the user pick a folder and adds it to the list. `None` if they picked none.
+pub async fn add_folder(app: &AppHandle) -> Result<Option<sessions::Folder>, String> {
+    let Some(folder) = pick_folder(app).await? else {
+        return Ok(None);
+    };
+    let added = answer(app, move |buddy, env| folders::add(&folder, buddy, env));
+    added.await.map(Some)
+}
+
+pub async fn remove_folder(app: &AppHandle, path: String) -> Result<(), String> {
+    answer(app, move |buddy, env| folders::remove(&path, buddy, env)).await
+}
+
+/// Opens the dialog of the system for a folder, on the window for a note, which stays as it is behind it.
+async fn pick_folder(app: &AppHandle) -> Result<Option<PathBuf>, String> {
+    let (answer, mut result) = tauri::async_runtime::channel(1);
+    on_main(app, move |app| {
+        let Some(window) = app.get_webview_window(NOTE) else {
+            return;
+        };
+        let app = app.clone();
+        let dialog = app.dialog().file().set_title("Add a folder");
+        // Without a window of its own, macOS would hang the dialog on any other one, such as the pet.
+        dialog.set_parent(&window).pick_folder(move |folder| {
+            let _ = answer.try_send(folder.and_then(|folder| folder.into_path().ok()));
+            // The user is in the dialog until then, so the window takes the keyboard from no other app. One that they have
+            // closed meanwhile stays closed.
+            on_main(&app, |app| {
+                if let Some(window) = app.get_webview_window(NOTE).filter(|_| is_open(app)) {
+                    give_keyboard(&window);
+                }
+            });
+        });
+    });
+    result.recv().await.map_or_else(ended, Ok)
+}
+
+/// Runs `buddy note` with this text, for this session or this folder if there is one. Once that worked, the window goes. If it did not,
 /// the window stays and its page shows the reason. What the pet tells is a rule of the core.
-pub async fn save(app: &AppHandle, text: String, session: Option<String>) -> Result<(), String> {
+pub async fn save(
+    app: &AppHandle,
+    text: String,
+    session: Option<String>,
+    folder: Option<String>,
+) -> Result<(), String> {
     let (answer, mut result) = tauri::async_runtime::channel(1);
     run_buddy(
         app,
-        move |buddy, env| note::take(&text, session.as_deref(), buddy, env),
+        move |buddy, env| {
+            let session = session.as_deref().map(Whom::Session);
+            let whom = session.or_else(|| folder.as_deref().map(Whom::Folder));
+            note::take(&text, whom.unwrap_or_default(), buddy, env)
+        },
         move |app, taken| {
             let _ = answer.try_send(taken.as_ref().map(drop).map_err(Clone::clone));
             let has_window = is_open(app);
@@ -138,7 +200,6 @@ pub async fn save(app: &AppHandle, text: String, session: Option<String>) -> Res
             }
         },
     );
-    let ended = || Err("The app is about to end.".into());
     result.recv().await.unwrap_or_else(ended)
 }
 

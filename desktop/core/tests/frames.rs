@@ -17,7 +17,7 @@ use buddy_desktop_core::locate::child_env;
 use buddy_desktop_core::look;
 use buddy_desktop_core::marks::Inset;
 use buddy_desktop_core::menu::{self, Asked, Choice};
-use buddy_desktop_core::note;
+use buddy_desktop_core::note::{self, Whom};
 use buddy_desktop_core::open::{Answer, Opener};
 use buddy_desktop_core::process;
 use buddy_desktop_core::remind::After;
@@ -426,7 +426,7 @@ fn a_note_is_in_the_file_as_it_was_typed_and_nothing_else_changes() {
     let home = home();
     let env = child_env(None, None, Some(home.path()), None);
     let env = [env, vec![("HOME".into(), home.path().into())]].concat();
-    let take = |text: &str| note::take(text, None, &buddy, &env);
+    let take = |text: &str| note::take(text, Whom::General, &buddy, &env);
     let logs = || {
         let files = fs::read_dir(home.path().join("events")).unwrap();
         let mut logs: Vec<_> = files
@@ -480,7 +480,8 @@ fn a_note_for_a_session_of_the_list_comes_back_with_its_next_bottle() {
     let env = child_env(None, None, Some(home.path()), None);
     let env = [env, vec![("HOME".into(), home.path().into())]].concat();
     // `buddy note` takes no ID like `s1`, so that one is not in the list.
-    assert_eq!(note::sessions::list(&buddy, &env), Some(vec![]));
+    let listed = note::sessions::list(&buddy, &env).unwrap();
+    assert_eq!((listed.sessions.len(), listed.folders), (0, Some(vec![])));
     let device = fs::read_to_string(home.path().join("device-id")).unwrap();
     let log = home.path().join(format!("events/{device}.jsonl"));
     let session = "00000000-0000-4000-8000-000000000001";
@@ -497,7 +498,7 @@ fn a_note_for_a_session_of_the_list_comes_back_with_its_next_bottle() {
     };
     add("begin", "working", Duration::ZERO);
 
-    let sessions = note::sessions::list(&buddy, &env).unwrap();
+    let sessions = note::sessions::list(&buddy, &env).unwrap().sessions;
     let [chosen] = &sessions[..] else {
         panic!("{sessions:?}");
     };
@@ -505,7 +506,13 @@ fn a_note_for_a_session_of_the_list_comes_back_with_its_next_bottle() {
         (&*chosen.id, &*chosen.text, &*chosen.state),
         (session, "web", "working")
     );
-    let noted = note::take("check the lock file\ntoo", Some(&chosen.id), &buddy, &env).unwrap();
+    let noted = note::take(
+        "check the lock file\ntoo",
+        Whom::Session(&chosen.id),
+        &buddy,
+        &env,
+    )
+    .unwrap();
     assert_eq!(
         noted.told,
         "Noted in Buddy.md. It comes back with the next bottle of web."
@@ -521,7 +528,7 @@ fn a_note_for_a_session_of_the_list_comes_back_with_its_next_bottle() {
     let bottle = "00000000-0000-4000-8000-0000000000e2";
     add(bottle, "finished", Duration::from_secs(1));
     assert_eq!(
-        note::sessions::list(&buddy, &env).unwrap()[0].state,
+        note::sessions::list(&buddy, &env).unwrap().sessions[0].state,
         "finished · just now"
     );
     let mut command = command(&buddy, home.path());
@@ -531,6 +538,37 @@ fn a_note_for_a_session_of_the_list_comes_back_with_its_next_bottle() {
     assert!(
         answer.contains("\"check the lock file\""),
         "no note: {answer}"
+    );
+}
+
+#[test]
+fn a_folder_comes_into_the_list_gets_a_note_and_goes_again() {
+    let Some(buddy) = buddy() else {
+        return;
+    };
+    let home = home();
+    let env = child_env(None, None, Some(home.path()), None);
+    let env = [env, vec![("HOME".into(), home.path().into())]].concat();
+    let listed = || note::sessions::list(&buddy, &env).unwrap().folders.unwrap();
+    let web = home.path().join("a b/web");
+    fs::create_dir_all(&web).unwrap();
+    let added = note::folders::add(&web, &buddy, &env).unwrap();
+    assert_eq!((&*added.text, Path::new(&added.path)), ("web", &*web));
+    assert_eq!(note::folders::add(&web, &buddy, &env).unwrap(), added);
+    assert_eq!(listed(), std::slice::from_ref(&added));
+
+    let noted = note::take("a", Whom::Folder(&added.path), &buddy, &env).unwrap();
+    assert_eq!(noted.told, "Noted in Buddy.md. It is for the folder web.");
+    let file = fs::read_to_string(home.path().join("notes/Buddy.md")).unwrap();
+    assert!(file.ends_with("` a\n  for web\n"), "{file}");
+
+    fs::remove_dir(&web).unwrap();
+    note::folders::remove(&added.path, &buddy, &env).unwrap();
+    assert_eq!(listed(), []);
+    let why = note::folders::add(&web, &buddy, &env).unwrap_err();
+    assert!(
+        why.ends_with("is not there. The list stays as it is"),
+        "{why}"
     );
 }
 

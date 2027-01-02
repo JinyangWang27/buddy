@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use buddy_desktop_core::aim::{Drag, Hold};
 use buddy_desktop_core::hit::Layout;
-use buddy_desktop_core::note::sessions::Session;
+use buddy_desktop_core::note::sessions::{Folder, Listed};
 use buddy_desktop_core::place::Point;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, WebviewWindow};
@@ -135,21 +135,35 @@ pub fn note_ready(app: AppHandle, opened: Channel<bool>) {
     note::ready(&app, opened);
 }
 
-/// The sessions that a note can be taken for. `None` if nobody knows.
+/// The sessions and the folders that a note can be taken for. `None` if nobody knows.
 #[tauri::command]
-pub async fn note_sessions(app: AppHandle) -> Option<Vec<Session>> {
-    note::sessions(&app).await
+pub async fn note_sessions(app: AppHandle) -> Option<Listed> {
+    note::listed(&app).await
 }
 
-/// Adds this text to the user's notes, and keeps it for the session with this ID if there is one. The error is the
-/// reason for the page to show.
+/// Asks the user for a folder and adds it to the list. `None` if they picked none. The error is the reason for the page
+/// to show.
+#[tauri::command]
+pub async fn add_note_folder(app: AppHandle) -> Result<Option<Folder>, String> {
+    note::add_folder(&app).await
+}
+
+/// Takes the folder with this path out of the list.
+#[tauri::command]
+pub async fn remove_note_folder(app: AppHandle, path: String) -> Result<(), String> {
+    note::remove_folder(&app, path).await
+}
+
+/// Adds this text to the user's notes, for the session with this ID or the folder with this path if there is one. The
+/// error is the reason for the page to show.
 #[tauri::command]
 pub async fn save_note(
     app: AppHandle,
     text: String,
     session: Option<String>,
+    folder: Option<String>,
 ) -> Result<(), String> {
-    note::save(&app, text, session).await
+    note::save(&app, text, session, folder).await
 }
 
 #[tauri::command]

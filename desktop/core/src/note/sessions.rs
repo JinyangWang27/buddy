@@ -1,4 +1,4 @@
-//! The sessions that a note can be taken for, as `buddy notes --sessions` lists them.
+//! The sessions and the folders that a note can be taken for, as `buddy notes --sessions` lists them.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -13,6 +13,8 @@ use crate::text;
 
 /// Most characters of what shows of a session. `buddy` sends less.
 const LONGEST: usize = 100;
+/// The same of a folder, which can be called by more than one part of its path.
+const LONGEST_FOLDER: usize = 300;
 
 /// A session to choose, for the page.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -22,25 +24,42 @@ pub struct Session {
     pub text: String,
     /// What it does and since when.
     pub state: String,
+    /// The path of the folder in the list that it belongs to, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+}
+
+/// A folder to choose, for the page.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct Folder {
+    /// Names it for `buddy`, and is never shown.
+    pub path: String,
+    pub text: String,
+}
+
+/// What a note can be taken for, in the order of `buddy`.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Listed {
+    pub sessions: Vec<Session>,
+    /// `None` if nobody knows them, as with a `buddy` that is older.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folders: Option<Vec<Folder>>,
 }
 
 #[derive(Deserialize)]
 struct Answer {
     v: u64,
     sessions: Vec<Session>,
+    folders: Option<Vec<Folder>>,
 }
 
-/// Asks `buddy` for the sessions. `None` if it does not say, for whatever reason: an older one does not know the command.
+/// Asks `buddy` for them. `None` if it does not say, for whatever reason: an older one does not know the command.
 /// The user is not told, because a note can be taken all the same.
-pub fn list(buddy: &Path, env: &[(OsString, OsString)]) -> Option<Vec<Session>> {
+pub fn list(buddy: &Path, env: &[(OsString, OsString)]) -> Option<Listed> {
     list_within(PATIENCE, buddy, env)
 }
 
-fn list_within(
-    patience: Duration,
-    buddy: &Path,
-    env: &[(OsString, OsString)],
-) -> Option<Vec<Session>> {
+fn list_within(patience: Duration, buddy: &Path, env: &[(OsString, OsString)]) -> Option<Listed> {
     let mut command = Command::new(buddy);
     command
         .args(["notes", "--sessions"])
@@ -49,8 +68,8 @@ fn list_within(
     (finished.code == Some(0)).then(|| parse(&finished.stdout))?
 }
 
-/// The sessions in an answer, or `None` if this app does not understand it.
-pub fn parse(answer: &[u8]) -> Option<Vec<Session>> {
+/// What is in an answer, or `None` if this app does not understand it.
+pub fn parse(answer: &[u8]) -> Option<Listed> {
     let answer: Answer = serde_json::from_slice(answer).ok()?;
     let sessions = answer.sessions.into_iter();
     let sessions = sessions.filter(|session| is_id(&session.id));
@@ -58,8 +77,19 @@ pub fn parse(answer: &[u8]) -> Option<Vec<Session>> {
         id: session.id,
         text: text::clean(&session.text, LONGEST),
         state: text::clean(&session.state, LONGEST),
+        folder: session.folder,
     });
-    (answer.v == 1).then(|| sessions.collect())
+    let folders = answer.folders.map(|folders| {
+        let folders = folders.into_iter().map(|folder| Folder {
+            text: text::clean(&folder.text, LONGEST_FOLDER),
+            path: folder.path,
+        });
+        folders.collect()
+    });
+    (answer.v == 1).then(|| Listed {
+        sessions: sessions.collect(),
+        folders,
+    })
 }
 
 #[cfg(test)]
@@ -80,9 +110,14 @@ mod tests {
             id: ID.into(),
             text: "web · login".into(),
             state: "working".into(),
+            folder: None,
         };
-        assert_eq!(parse(answer.as_bytes()), Some(vec![expected]));
-        assert_eq!(parse(br#"{"v":1,"sessions":[]}"#), Some(vec![]));
+        let only = |sessions| Listed {
+            sessions,
+            folders: None,
+        };
+        assert_eq!(parse(answer.as_bytes()), Some(only(vec![expected])));
+        assert_eq!(parse(br#"{"v":1,"sessions":[]}"#), Some(only(vec![])));
         for strange in [
             "",
             "Notes go to \"/data/notes/Buddy.md\".",
@@ -91,6 +126,25 @@ mod tests {
         ] {
             assert_eq!(parse(strange.as_bytes()), None, "{strange}");
         }
+    }
+
+    /// What shows is cleaned, and the path is that of `buddy` to the letter.
+    #[test]
+    fn folders_keep_their_path_as_it_is() {
+        let path = "/a/w\\u001bb ";
+        let answer = format!(
+            r#"{{"v":1,"sessions":[{{"id":"{ID}","text":"a","state":"b","folder":"{path}"}}],
+                "folders":[{{"path":"{path}","text":"w\u001bb","more":1}}]}}"#
+        );
+        let listed = parse(answer.as_bytes()).unwrap();
+        let folders = listed.folders.unwrap();
+        assert_eq!(
+            (&*folders[0].path, &*folders[0].text),
+            ("/a/w\u{1b}b ", "wb")
+        );
+        assert_eq!(listed.sessions[0].folder.as_ref(), Some(&folders[0].path));
+        let none = parse(br#"{"v":1,"sessions":[],"folders":[]}"#).unwrap();
+        assert_eq!(none.folders, Some(vec![]));
     }
 
     #[cfg(unix)]
@@ -105,7 +159,13 @@ mod tests {
         let list = |script: &str| run(script, PATIENCE);
         let answer = r#"[ "$*" = "notes --sessions" ] && echo '{"v":1,"sessions":[]}'"#;
         // What it cannot read, it says on stderr.
-        assert_eq!(list(&format!("{answer}; echo no >&2")), Some(vec![]));
+        assert_eq!(
+            list(&format!("{answer}; echo no >&2")),
+            Some(Listed {
+                sessions: vec![],
+                folders: None
+            })
+        );
         for script in ["exit 2", "exit 1", "echo no JSON"] {
             assert_eq!(list(&format!("{answer}; {script}")), None, "{script}");
         }

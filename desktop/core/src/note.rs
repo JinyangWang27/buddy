@@ -1,8 +1,10 @@
 //! A note from the window of the pet, taken with `buddy note`, and what to tell of its answer.
 //!
 //! The text goes to stdin and never into the arguments, so that the list of processes does not show it and a `-` at its
-//! start is no option. With a session that the user has chosen, the note also comes back with its next bottle.
+//! start is no option. With a session that the user has chosen, the note also comes back with its next bottle. With a
+//! folder, the entry names that.
 
+pub mod folders;
 pub mod sessions;
 
 use std::ffi::OsString;
@@ -56,30 +58,46 @@ fn is_id(text: &str) -> bool {
         })
 }
 
-/// Adds a note to the user's file, and keeps it for the session with this ID if there is one. Or says why it may not be
-/// in the file.
+/// What a note is for, as the user chose it.
+#[derive(Clone, Copy, Debug, Default)]
+pub enum Whom<'a> {
+    /// Nothing but the file.
+    #[default]
+    General,
+    /// The ID of a session, for which the note is kept too.
+    Session(&'a str),
+    /// The path of a folder.
+    Folder(&'a str),
+}
+
+/// Adds a note to the user's file, for whatever it is for. Or says why it may not be in the file.
 pub fn take(
     text: &str,
-    session: Option<&str>,
+    whom: Whom,
     buddy: &Path,
     env: &[(OsString, OsString)],
 ) -> Result<Noted, String> {
-    take_within(PATIENCE, text, session, buddy, env)
+    take_within(PATIENCE, text, whom, buddy, env)
 }
 
 fn take_within(
     patience: Duration,
     text: &str,
-    session: Option<&str>,
+    whom: Whom,
     buddy: &Path,
     env: &[(OsString, OsString)],
 ) -> Result<Noted, String> {
-    if session.is_some_and(|session| !is_id(session)) {
-        return Err("No session has such an ID. Nothing was noted.".into());
-    }
+    let option = match whom {
+        Whom::General => None,
+        Whom::Session(id) if !is_id(id) => {
+            return Err("No session has such an ID. Nothing was noted.".into());
+        }
+        Whom::Session(id) => Some(format!("--session={id}")),
+        Whom::Folder(path) => Some(format!("--for={path}")),
+    };
     let mut command = Command::new(buddy);
     command.arg("note").envs(env.iter().cloned());
-    command.args(session.map(|session| format!("--session={session}")));
+    command.args(option);
     outcome(process::run_fed(command, text, patience))
 }
 
@@ -118,9 +136,14 @@ fn outcome(finished: io::Result<Finished>) -> Result<Noted, String> {
 fn reason(stderr: &[u8]) -> String {
     let said = String::from_utf8_lossy(stderr);
     let why = said.split_once(GIVEN_BACK).map_or(&*said, |(why, _)| why);
-    let why = why.trim().replace('\n', " ");
-    let why = why.strip_prefix(&format!("{NAME}: ")).unwrap_or(&why);
-    text::clean(why, LONGEST_REASON)
+    in_one_line(why, NAME)
+}
+
+/// What a command with this name said, without that name.
+fn in_one_line(said: &str, name: &str) -> String {
+    let said = said.trim().replace('\n', " ");
+    let said = said.strip_prefix(&format!("{name}: ")).unwrap_or(&said);
+    text::clean(said, LONGEST_REASON)
 }
 
 #[cfg(test)]
@@ -217,14 +240,14 @@ mod tests {
     fn take_with(
         script: &str,
         text: &str,
-        session: Option<&str>,
+        whom: Whom,
         patience: Duration,
     ) -> (Result<Noted, String>, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
         let buddy = folder.path().join("buddy");
         process::write_script(&buddy, &format!("#!/bin/sh\n{script}\n"));
         let env = [("FOLDER".into(), folder.path().into())];
-        (take_within(patience, text, session, &buddy, &env), folder)
+        (take_within(patience, text, whom, &buddy, &env), folder)
     }
 
     #[cfg(unix)]
@@ -237,11 +260,15 @@ mod tests {
             "two lines\n\n  - and a list\n",
             "检查锁文件 · é 🦀",
         ] {
-            for (session, args) in [
-                (None, "note\n".into()),
-                (Some(SESSION), format!("note --session={SESSION}\n")),
+            for (whom, args) in [
+                (Whom::General, "note\n".into()),
+                (
+                    Whom::Session(SESSION),
+                    format!("note --session={SESSION}\n"),
+                ),
+                (Whom::Folder("/a b/$x"), "note --for=/a b/$x\n".into()),
             ] {
-                let (told, folder) = take_with(script, text, session, PATIENCE);
+                let (told, folder) = take_with(script, text, whom, PATIENCE);
                 assert_eq!(told.unwrap().told, "Noted in Buddy.md.");
                 let read = |name: &str| std::fs::read_to_string(folder.path().join(name)).unwrap();
                 assert_eq!(read("text"), text);
@@ -262,10 +289,22 @@ mod tests {
             &format!("{SESSION} "),
         ] {
             // Not even started, or this would say so.
-            let why = take("a", Some(strange), Path::new("/no/such/buddy"), &[]).unwrap_err();
+            let why = take(
+                "a",
+                Whom::Session(strange),
+                Path::new("/no/such/buddy"),
+                &[],
+            )
+            .unwrap_err();
             assert_eq!(why, "No session has such an ID. Nothing was noted.");
         }
-        let why = take("a", Some(SESSION), Path::new("/no/such/buddy"), &[]).unwrap_err();
+        let why = take(
+            "a",
+            Whom::Session(SESSION),
+            Path::new("/no/such/buddy"),
+            &[],
+        )
+        .unwrap_err();
         assert!(why.contains("did not start"), "{why}");
     }
 
@@ -273,8 +312,11 @@ mod tests {
     #[test]
     fn a_buddy_that_fails_hangs_or_is_missing_gives_a_reason() {
         let text = "x".repeat(300_000);
-        let fails =
-            |script: &str, patience| take_with(script, &text, None, patience).0.unwrap_err();
+        let fails = |script: &str, patience| {
+            take_with(script, &text, Whom::General, patience)
+                .0
+                .unwrap_err()
+        };
         // It reads nothing of the text, as an older one.
         assert!(fails("echo usage >&2; exit 2", PATIENCE).contains("Update it"));
         assert_eq!(
@@ -284,7 +326,7 @@ mod tests {
         assert!(fails("kill -9 $$", PATIENCE).contains(MAYBE));
         let hangs = fails("cat > /dev/null; sleep 10", Duration::from_millis(300));
         assert!(hangs.contains("took too long") && hangs.contains(MAYBE));
-        let missing = take(&text, None, Path::new("/no/such/buddy"), &[]).unwrap_err();
+        let missing = take(&text, Whom::General, Path::new("/no/such/buddy"), &[]).unwrap_err();
         assert!(missing.contains("did not start"), "{missing}");
     }
 }
