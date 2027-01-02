@@ -2,8 +2,10 @@
 //!
 //! Everything here is deterministic. Time and identifiers come from the caller.
 
+mod active;
 mod line_fields;
 mod notes;
+pub mod tokens;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -13,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::base::text::{ago, clean};
 use crate::base::time::MINUTE;
 
+pub use active::Active;
 pub use notes::{MOST_NOTES, Notes, SessionNote, keep};
 
 pub const SCHEMA: u32 = 1;
@@ -77,6 +80,17 @@ pub enum Kind {
     Evolved {
         buddy: String,
         form: String,
+    },
+    /// What the agent in `host` used in one day, as the program in `by` counted it. Always the whole of it and never what was
+    /// added since an earlier one. It belongs to no session, so session and project are empty. `tokens` adds them up.
+    Used {
+        /// In UTC, such as `2026-12-31`.
+        day: String,
+        /// With its version, such as `ccusage 20.1.8`.
+        by: String,
+        models: BTreeMap<String, tokens::Parts>,
+        /// By a key that is made from the ID of each.
+        sessions: BTreeMap<String, tokens::SessionUse>,
     },
 }
 
@@ -156,6 +170,15 @@ impl Event {
         self.kind == Kind::NeedsYou
     }
 
+    /// What a bottle says of its session.
+    fn news(&self) -> &'static str {
+        if self.needs_you() {
+            "waiting for you"
+        } else {
+            "finished"
+        }
+    }
+
     /// The name to show for the device that wrote it. This device appears under its current one, whatever
     /// it was called when it wrote the event.
     pub fn device_name(&self, own: Option<&OwnDevice>) -> String {
@@ -178,11 +201,7 @@ impl Event {
     pub fn lines(&self, now: u64, own: Option<&OwnDevice>) -> Vec<String> {
         let (host, project) = (clean(&self.host), clean(&self.project));
         let device = self.device_name(own);
-        let news = if self.needs_you() {
-            "waiting for you"
-        } else {
-            "finished"
-        };
+        let news = self.news();
         let ago = ago(self.age(now));
         let name = self.session_name(own);
         let place = match &name {
@@ -261,7 +280,15 @@ pub fn ends_turn(previous: Option<&Kind>, kind: &Kind) -> bool {
 
 struct Session {
     last: Event,
+    /// When the last stretch of events of the same kind began. Work that was not heard of for `WORKING_STALE` begins anew.
+    since: u64,
     bottle: Option<Event>,
+}
+
+impl Session {
+    fn works(&self, now: u64) -> bool {
+        self.last.kind == Kind::Working && self.last.age(now) < WORKING_STALE
+    }
 }
 
 /// What the user should look at next.
@@ -294,7 +321,10 @@ impl State {
     }
 
     fn apply(&mut self, event: &Event) {
-        self.times.insert(event.at);
+        // That Buddy counts is nothing that happens in a session, and does not wake it.
+        if !matches!(event.kind, Kind::Used { .. }) {
+            self.times.insert(event.at);
+        }
         if let Kind::Opened { bottle } = &event.kind {
             self.opened.insert(bottle.clone());
         }
@@ -306,14 +336,30 @@ impl State {
             event.host.clone(),
             event.session.clone(),
         );
-        let previous = self.sessions.remove(&key).and_then(|s| s.bottle);
+        let previous = self.sessions.remove(&key);
+        let since = match &previous {
+            Some(Session { last, since, .. })
+                if last.kind == event.kind && last.age(event.at) < WORKING_STALE =>
+            {
+                *since
+            }
+            _ => event.at,
+        };
+        let previous = previous.and_then(|s| s.bottle);
         let bottle = match event.kind {
             Kind::NeedsYou | Kind::Finished => Some(event.clone()),
             Kind::Ended => previous.filter(|bottle| !bottle.needs_you()),
             _ => None,
         };
         let last = event.clone();
-        self.sessions.insert(key, Session { last, bottle });
+        self.sessions.insert(
+            key,
+            Session {
+                last,
+                since,
+                bottle,
+            },
+        );
     }
 
     /// Drops the finished bottle of a session, for a view inside that session: its user has just read the
@@ -421,8 +467,8 @@ impl State {
 
     /// The last event of each session that works.
     pub fn at_work(&self, now: u64) -> impl Iterator<Item = &Event> {
-        let sessions = self.sessions.values().map(|s| &s.last);
-        sessions.filter(move |last| last.kind == Kind::Working && last.age(now) < WORKING_STALE)
+        let sessions = self.sessions.values().filter(move |s| s.works(now));
+        sessions.map(|s| &s.last)
     }
 }
 
@@ -506,6 +552,23 @@ mod tests {
         // A clock that is far ahead does not keep it awake until then.
         let ahead = at("t", later + EXPIRY, Kind::Finished);
         assert!(naps(vec![at("s", NOW, Kind::Finished), ahead], later));
+    }
+
+    #[test]
+    fn a_count_of_tokens_neither_wakes_it_nor_leaves_a_bottle() {
+        let finished = event("a", "1", "1", 0, Kind::Finished);
+        let count = Kind::Used {
+            day: "2026-12-31".into(),
+            by: "ccusage 20.1.8".into(),
+            models: BTreeMap::new(),
+            sessions: BTreeMap::new(),
+        };
+        let mut count = event("a", "", "2", NAP_AFTER, count);
+        count.host = "claude".into();
+        let state = fold(vec![finished, count]);
+        assert!(state.is_napping(NAP_AFTER));
+        assert_eq!(state.bottles(NAP_AFTER).len(), 1);
+        assert_eq!(state.to_visit(NAP_AFTER).len(), 1);
     }
 
     #[test]

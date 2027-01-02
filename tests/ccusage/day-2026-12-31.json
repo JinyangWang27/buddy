@@ -1,0 +1,179 @@
+{
+  "daily": [
+    {
+      "agent": "all",
+      "agents": [
+        {
+          "agent": "claude",
+          "cacheCreationTokens": 1400,
+          "cacheReadTokens": 41000,
+          "inputTokens": 17,
+          "modelBreakdowns": [
+            {
+              "cacheCreationTokens": 1000,
+              "cacheReadTokens": 32000,
+              "inputTokens": 12,
+              "modelName": "claude-opus-4-5-20251101",
+              "outputTokens": 700
+            },
+            {
+              "cacheCreationTokens": 400,
+              "cacheReadTokens": 9000,
+              "inputTokens": 5,
+              "modelName": "claude-haiku-4-5-20251001",
+              "outputTokens": 300
+            }
+          ],
+          "modelsUsed": [
+            "claude-opus-4-5-20251101",
+            "claude-haiku-4-5-20251001"
+          ],
+          "outputTokens": 1000,
+          "totalTokens": 43417
+        },
+        {
+          "agent": "codex",
+          "cacheCreationTokens": 0,
+          "cacheReadTokens": 5000,
+          "inputTokens": 1000,
+          "modelBreakdowns": [
+            {
+              "cacheCreationTokens": 0,
+              "cacheReadTokens": 5000,
+              "inputTokens": 1000,
+              "modelName": "gpt-5.5",
+              "outputTokens": 200
+            }
+          ],
+          "modelsUsed": [
+            "gpt-5.5"
+          ],
+          "outputTokens": 200,
+          "totalTokens": 6200
+        }
+      ],
+      "cacheCreationTokens": 1400,
+      "cacheReadTokens": 46000,
+      "inputTokens": 1017,
+      "metadata": {
+        "agents": [
+          "claude",
+          "codex"
+        ]
+      },
+      "modelBreakdowns": [
+        {
+          "cacheCreationTokens": 1000,
+          "cacheReadTokens": 32000,
+          "inputTokens": 12,
+          "modelName": "claude-opus-4-5-20251101",
+          "outputTokens": 700
+        },
+        {
+          "cacheCreationTokens": 0,
+          "cacheReadTokens": 5000,
+          "inputTokens": 1000,
+          "modelName": "gpt-5.5",
+          "outputTokens": 200
+        },
+        {
+          "cacheCreationTokens": 400,
+          "cacheReadTokens": 9000,
+          "inputTokens": 5,
+          "modelName": "claude-haiku-4-5-20251001",
+          "outputTokens": 300
+        }
+      ],
+      "modelsUsed": [
+        "claude-haiku-4-5-20251001",
+        "claude-opus-4-5-20251101",
+        "gpt-5.5"
+      ],
+      "outputTokens": 1200,
+      "period": "2026-12-31",
+      "totalTokens": 49617
+    }
+  ],
+  "session": [
+    {
+      "agent": "claude",
+      "cacheCreationTokens": 1000,
+      "cacheReadTokens": 32000,
+      "inputTokens": 12,
+      "metadata": {
+        "lastActivity": "2026-12-31T00:01:00.000Z"
+      },
+      "modelBreakdowns": [
+        {
+          "cacheCreationTokens": 1000,
+          "cacheReadTokens": 32000,
+          "inputTokens": 12,
+          "modelName": "claude-opus-4-5-20251101",
+          "outputTokens": 700
+        }
+      ],
+      "modelsUsed": [
+        "claude-opus-4-5-20251101"
+      ],
+      "outputTokens": 700,
+      "period": "11111111-1111-4111-8111-111111111111",
+      "totalTokens": 33712
+    },
+    {
+      "agent": "codex",
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 5000,
+      "inputTokens": 1000,
+      "metadata": {
+        "lastActivity": "2026-12-31T08:00:30.000Z",
+        "reasoningOutputTokens": 50
+      },
+      "modelBreakdowns": [
+        {
+          "cacheCreationTokens": 0,
+          "cacheReadTokens": 5000,
+          "inputTokens": 1000,
+          "modelName": "gpt-5.5",
+          "outputTokens": 200
+        }
+      ],
+      "modelsUsed": [
+        "gpt-5.5"
+      ],
+      "outputTokens": 200,
+      "period": "2026/12/31/rollout-2026-12-31T08-00-00-33333333-3333-4333-8333-333333333333",
+      "totalTokens": 6200
+    },
+    {
+      "agent": "claude",
+      "cacheCreationTokens": 400,
+      "cacheReadTokens": 9000,
+      "inputTokens": 5,
+      "metadata": {
+        "lastActivity": "2026-12-31T10:00:00.000Z"
+      },
+      "modelBreakdowns": [
+        {
+          "cacheCreationTokens": 400,
+          "cacheReadTokens": 9000,
+          "inputTokens": 5,
+          "modelName": "claude-haiku-4-5-20251001",
+          "outputTokens": 300
+        }
+      ],
+      "modelsUsed": [
+        "claude-haiku-4-5-20251001"
+      ],
+      "outputTokens": 300,
+      "period": "22222222-2222-4222-8222-222222222222",
+      "totalTokens": 9705
+    }
+  ],
+  "totals": {
+    "cacheCreationTokens": 1400,
+    "cacheReadTokens": 46000,
+    "inputTokens": 1017,
+    "outputTokens": 1200,
+    "totalTokens": 49617
+  }
+}

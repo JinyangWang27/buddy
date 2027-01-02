@@ -18,7 +18,7 @@ use std::process;
 
 use clap::{Args, Parser, Subcommand};
 
-use agent::{connect, hook, usage};
+use agent::{connect, hook, tokens, usage};
 use appearance::{look, pets};
 use base::{names, stdio};
 use companion::identity;
@@ -163,6 +163,17 @@ enum Command {
         #[arg(long)]
         tee: bool,
     },
+    /// Print how many tokens your agents have used, in the sessions that they still keep on this device or, after `buddy
+    /// tokens on`, over their lifetime on all your devices. The program ccusage counts them, offline. Install it first, as
+    /// Buddy does not bring it.
+    #[command(args_conflicts_with_subcommands = true)]
+    Tokens {
+        /// Print one JSON object instead.
+        #[arg(long)]
+        json: bool,
+        #[command(subcommand)]
+        action: Option<TokensAction>,
+    },
     /// Add a note to a Markdown file on this device, by default `Buddy.md`. `buddy notes` says where it is. Without a
     /// text, or with `-` alone, it is read from a pipe.
     Note {
@@ -293,6 +304,19 @@ enum SyncAction {
     /// What hooks and views start. Prints nothing.
     #[command(name = sync::BACKGROUND, hide = true)]
     Background,
+}
+
+#[derive(Subcommand)]
+enum TokensAction {
+    /// Store the tokens of each finished day in the event log of this device, so that they stay when your agents delete
+    /// their sessions. Says first what is read, stored and synced, and asks.
+    On {
+        /// Agree in advance.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Store no more days. Those that are stored stay.
+    Off,
 }
 
 #[derive(Subcommand)]
@@ -433,6 +457,14 @@ fn main() {
         Command::Line => finish("line", line::run()),
         Command::Usage { tee: true } => finish("usage", usage::tee()),
         Command::Usage { tee: false } => finish("usage", usage::show()),
+        Command::Tokens { json, action } => finish(
+            "tokens",
+            match action {
+                None => tokens::run(json),
+                Some(TokensAction::On { yes }) => tokens::on(yes),
+                Some(TokensAction::Off) => tokens::off(),
+            },
+        ),
         Command::Note {
             session: Some(session),
             done: true,

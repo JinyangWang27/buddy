@@ -32,6 +32,8 @@ const NEEDS_DATA: &[&[&str]] = &[
     &["level", "--json"],
     &["line"],
     &["usage"],
+    &["tokens"],
+    &["tokens", "--json"],
     &["note", "buy milk"],
     &["notes"],
     &["skills"],

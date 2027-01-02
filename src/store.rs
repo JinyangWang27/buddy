@@ -23,6 +23,7 @@ use crate::base::files::{
 };
 use crate::base::home::{folder_in, home_dir};
 use crate::base::names::{parse_name, short_name};
+use crate::base::text::clean;
 use crate::events::{Event, OwnDevice, SessionName};
 
 #[cfg(test)]
@@ -81,6 +82,12 @@ fn take_away(file: &Path) -> io::Result<()> {
     remove_if_any(fs::remove_file(file))?;
     // Behind a dead link, it may still be there.
     dead_link(file).map_or(Ok(()), Err)
+}
+
+/// Names a file of the data directory that is in the way.
+fn unwritable(name: &str, why: &io::Error) -> io::Error {
+    let text = format!("cannot replace {name} in the data directory: {why}");
+    io::Error::new(why.kind(), text)
 }
 
 /// The entries of a list in JSON that can be read. One by one, so that an entry of another version costs only itself.
@@ -277,7 +284,8 @@ impl Store {
         self.waiting_plans().iter().any(|plan| plan == id)
     }
 
-    fn read_device(&self) -> io::Result<String> {
+    /// The same with the reason. The error is `NotFound` if it has none yet.
+    pub fn read_device(&self) -> io::Result<String> {
         let id = self.read_kept(&self.home.join("device-id"))?;
         let id = id.ok_or_else(|| io::Error::new(ErrorKind::NotFound, "there is no device-id"))?;
         str::from_utf8(&id)
@@ -552,6 +560,36 @@ impl Store {
         self.lock("form.lock", busy, FORM_PATIENCE)
     }
 
+    /// There while the days of `buddy tokens` are to be stored.
+    fn tokens_file(&self) -> PathBuf {
+        self.home.join("tokens.json")
+    }
+
+    /// What `turn_tokens_on` kept. `None` if the user has not turned it on.
+    pub fn tokens_switch(&self) -> io::Result<Option<Vec<u8>>> {
+        self.read_kept(&self.tokens_file())
+    }
+
+    /// Held from looking whether it is on until what depends on that is written: a stored day or the switch itself. So once
+    /// it was turned off, only `buddy tokens on` can have another day stored.
+    pub fn lock_tokens(&self, patience: Duration) -> io::Result<File> {
+        self.prepare_home()?;
+        let busy = "another `buddy tokens` is at work. Nothing was turned on or off. Try again in a moment";
+        self.lock("tokens.lock", busy, patience)
+    }
+
+    /// The caller holds the lock from `lock_tokens`.
+    pub fn turn_tokens_on(&self, state: &[u8]) -> io::Result<()> {
+        let replaced = self.replace_unlocked(&self.tokens_file(), state);
+        replaced.map_err(|e| unwritable("tokens.json", &e))
+    }
+
+    /// The same.
+    pub fn turn_tokens_off(&self) -> io::Result<()> {
+        let taken = take_away(&self.tokens_file());
+        taken.map_err(|e| unwritable("tokens.json", &e))
+    }
+
     fn usage_file(&self) -> PathBuf {
         self.home.join("usage.json")
     }
@@ -564,6 +602,31 @@ impl Store {
     /// Remembers what Claude Code said about its limits. It stays outside `events/`.
     pub fn set_usage(&self, usage: &[u8]) -> io::Result<()> {
         self.replace_unlocked(&self.usage_file(), usage)
+    }
+
+    /// The folder in which ccusage runs, as a path that means the same in every working directory. It holds nothing but
+    /// this file with settings for ccusage, which Buddy writes again if it says anything else. Others could put programs
+    /// there, so it is closed to them each time.
+    pub fn ccusage_folder(&self, file: &str, settings: &[u8]) -> io::Result<PathBuf> {
+        let folder = self.absolute_home()?.join("ccusage");
+        let path = folder.join(file);
+        let prepare = || {
+            self.prepare_home()?;
+            private_dir(&folder)?;
+            match self.read_kept(&path)? {
+                Some(known) if known == settings => Ok(()),
+                _ => self.replace_unlocked(&path, settings),
+            }
+        };
+        let named = |e: io::Error| {
+            let text = format!(
+                "{} cannot be prepared for ccusage: {e}",
+                clean(&path.display().to_string())
+            );
+            io::Error::new(e.kind(), text)
+        };
+        prepare().map_err(named)?;
+        Ok(folder)
     }
 
     /// The data directory as a path that means the same in every working directory.

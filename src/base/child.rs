@@ -1,18 +1,19 @@
 //! Commands that Buddy starts and that must never outlive it: how they end, and how they are ended.
 
-use std::io;
-use std::process::Child;
-#[cfg(unix)]
+use std::io::{self, ErrorKind, Read, Write};
+use std::process::{Child, ChildStderr, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 /// How long killed processes may take to vanish. Usually milliseconds, and longer on a busy machine.
-#[cfg(unix)]
 const VANISH: Duration = Duration::from_secs(5);
 /// How long a command may clean up after it was asked to end.
 #[cfg(unix)]
 const CLEAN_UP: Duration = Duration::from_secs(2);
+/// Bytes that `run` keeps of what a command says on stderr.
+pub const COMPLAINT: usize = 64 * 1024;
 
 /// How a command ended.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,14 +79,193 @@ pub fn stop(child: &mut Child, is_apart: bool) {
     }
 }
 
+/// Windows has no such groups, and keeps only who started whom. So this has to come while the child still runs, which
+/// it does for a script such as the `.cmd` of an npm package: that waits for what it started.
 #[cfg(not(unix))]
-pub fn stop(child: &mut Child, _is_apart: bool) {
+pub fn stop(child: &mut Child, is_apart: bool) {
+    if is_apart && matches!(end_of(child), Ok(None)) {
+        // By its full path, or Windows would look in the working directory first.
+        let system = crate::base::home::folder_in("SystemRoot").map(|root| root.join("System32"));
+        let killer = system.and_then(|system| {
+            Command::new(system.join("taskkill.exe"))
+                .args(["/T", "/F", "/PID", &child.id().to_string()])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok()
+        });
+        if let Some(mut killer) = killer {
+            let moment = Instant::now() + VANISH;
+            while matches!(killer.try_wait(), Ok(None)) && Instant::now() < moment {
+                thread::sleep(Duration::from_millis(5));
+            }
+            let _ = killer.kill();
+            let _ = killer.wait();
+        }
+    }
     let _ = child.kill();
     let _ = child.wait();
 }
 
+pub struct Limits {
+    pub patience: Duration,
+    /// Bytes of the output that are kept. What `run_joined` runs can go on after that, because the rest is read and
+    /// thrown away. For `run`, the output ends there, so its command may fail.
+    pub longest: u64,
+}
+
+/// What a command said, and how it ended.
+pub struct Answer {
+    pub end: End,
+    /// Nothing if it ended with anything but the code 0.
+    pub output: Vec<u8>,
+    pub complaint: Complaint,
+}
+
+/// What a command says on stderr.
+pub struct Complaint {
+    heard: Arc<Mutex<Vec<u8>>>,
+    listener: thread::JoinHandle<()>,
+}
+
+impl Complaint {
+    fn listen(stderr: Option<ChildStderr>) -> io::Result<Self> {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let shared = Arc::clone(&heard);
+        let listener = thread::Builder::new().spawn(move || {
+            let mut part = [0; 4096];
+            let Some(mut stderr) = stderr else { return };
+            // Ends with the pipe: a read of nothing does not match.
+            while let Ok(length @ 1..) = stderr.read(&mut part) {
+                let mut heard = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                let room = COMPLAINT - heard.len();
+                heard.extend_from_slice(&part[..length.min(room)]);
+            }
+        })?;
+        Ok(Self { heard, listener })
+    }
+
+    /// Waits for the rest of it once the command has ended, but not for long: what it started may keep stderr open, such
+    /// as a shared ssh connection. `run` does this after a failure. After a good end, it is up to whoever wants to know.
+    pub fn wait(&self) {
+        let moment = Instant::now() + Duration::from_millis(200);
+        while !self.listener.is_finished() && Instant::now() < moment {
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// At most `COMPLAINT` bytes, and whether that is all.
+    pub fn said(&self) -> (String, bool) {
+        let heard = self.heard.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_whole = self.listener.is_finished() && heard.len() < COMPLAINT;
+        (String::from_utf8_lossy(&heard).into_owned(), is_whole)
+    }
+}
+
+/// Runs a command with stdout and stderr in pipes of their own. Once `cancelled` is set, the command is ended and none is
+/// started. That error is of the kind `Interrupted`, and `TimedOut` if it took longer than `patience`, also if only its
+/// stdout stays open.
+///
+/// With `is_apart`, all that the command started is ended with it if it fails or is given up. It then has a group of its
+/// own, and a terminal stops it if it asks something there.
+pub fn run(
+    mut command: Command,
+    input: &[u8],
+    limits: &Limits,
+    is_apart: bool,
+    cancelled: &AtomicBool,
+) -> io::Result<Answer> {
+    if cancelled.load(Ordering::Relaxed) {
+        return Err(ErrorKind::Interrupted.into());
+    }
+    #[cfg(unix)]
+    if is_apart {
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    }
+    let deadline = Instant::now() + limits.patience;
+    let stdin = if input.is_empty() {
+        Stdio::null()
+    } else {
+        Stdio::piped()
+    };
+    let mut child = command
+        .stdin(stdin)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let result = talk(
+        &mut child,
+        input.to_vec(),
+        deadline,
+        limits.longest,
+        cancelled,
+    );
+    if matches!(&result, Ok(answer) if answer.end == End::Code(0)) {
+        child.wait()?;
+    } else {
+        stop(&mut child, is_apart);
+    }
+    result
+}
+
+/// Leaves an ended child for the caller to collect.
+fn talk(
+    child: &mut Child,
+    input: Vec<u8>,
+    deadline: Instant,
+    longest: u64,
+    cancelled: &AtomicBool,
+) -> io::Result<Answer> {
+    // A full pipe would stop the command, so all of them are served at once.
+    if let Some(mut stdin) = child.stdin.take() {
+        thread::Builder::new().spawn(move || {
+            // If the command does not want it all, its status says so.
+            let _ = stdin.write_all(&input);
+        })?;
+    }
+    let stdout = child.stdout.take();
+    let reader = thread::Builder::new().spawn(move || {
+        let mut output = Vec::new();
+        if let Some(stdout) = stdout {
+            stdout.take(longest).read_to_end(&mut output)?;
+        }
+        io::Result::Ok(output)
+    })?;
+    let complaint = Complaint::listen(child.stderr.take())?;
+    loop {
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(ErrorKind::Interrupted.into());
+        }
+        match end_of(child)? {
+            Some(end) if end != End::Code(0) => {
+                // Before what it started is ended too, which may still say why.
+                complaint.wait();
+                let output = Vec::new();
+                return Ok(Answer {
+                    end,
+                    output,
+                    complaint,
+                });
+            }
+            Some(end) if reader.is_finished() => {
+                let output = reader
+                    .join()
+                    .unwrap_or_else(|_| Err(io::Error::other("its output was lost")))?;
+                return Ok(Answer {
+                    end,
+                    output,
+                    complaint,
+                });
+            }
+            _ if Instant::now() < deadline => thread::sleep(Duration::from_millis(2)),
+            _ => return Err(ErrorKind::TimedOut.into()),
+        }
+    }
+}
+
 #[cfg(unix)]
-pub use joined::{Limits, Outcome, Start, exec_if_apart, run_joined};
+pub use joined::{Outcome, Start, exec_if_apart, run_joined};
 
 /// Runs a command whose stdout and stderr are one pipe. Only for Unix, where a group holds all that the command
 /// started, so that all of it can be ended.
@@ -105,7 +285,7 @@ mod joined {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use super::{End, end_of, stop};
+    use super::{End, Limits, end_of, stop};
     use crate::base::background::leave_terminal;
 
     /// The name under which this binary is started to become a program. It is no command of `buddy`: whoever
@@ -161,12 +341,6 @@ mod joined {
             .stderr(writer)
             .spawn()?;
         Ok((child, reader, report))
-    }
-
-    pub struct Limits {
-        pub patience: Duration,
-        /// Bytes of the output that are kept. The rest is read and thrown away, so that the command can go on.
-        pub longest: u64,
     }
 
     pub enum Outcome {
@@ -339,5 +513,35 @@ mod joined {
             let outcome = run(Duration::from_secs(60), &asked);
             assert!(matches!(outcome, Outcome::Stopped(15)));
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// As the script of an npm package: `cmd.exe` waits for what it started, and that has the pipe too.
+    #[test]
+    fn what_a_script_started_ends_with_it() {
+        let start = Instant::now();
+        let mut child = Command::new("cmd.exe")
+            .args(["/d", "/c", "echo on& ping -n 30 127.0.0.1"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdout = child.stdout.take().unwrap();
+        // The second line is from `ping`, so that runs by now.
+        let mut heard = Vec::new();
+        while !String::from_utf8_lossy(&heard).contains("127.0.0.1") {
+            let mut part = [0; 256];
+            let length = stdout.read(&mut part).unwrap();
+            assert!(length > 0, "{}", String::from_utf8_lossy(&heard));
+            heard.extend_from_slice(&part[..length]);
+        }
+        stop(&mut child, true);
+        // Ends only once nobody has the pipe any more.
+        stdout.read_to_end(&mut heard).unwrap();
+        assert!(start.elapsed() < Duration::from_secs(15));
     }
 }

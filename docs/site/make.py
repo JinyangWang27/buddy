@@ -102,6 +102,7 @@ PAGES: dict[str, list[str]] = {
         "-not-in-scope",
         "-to-be-tried",
     ],
+    "tokens": ["docs/tokens.md", "-how-ccusage-is-found-and-run"],
     "sync": [
         "docs/sync.md",
         "-the-contract-of-a-transport",

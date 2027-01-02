@@ -10,6 +10,7 @@ What the real binary wrote, one JSON object per line. `tests/contract.rs` runs i
 | `again.jsonl` | `buddy frames --again` for a species whose look changes with the evolution |
 | `again-own-pet.jsonl` | The same for a pet of the user's own that has one sheet, with the effects off |
 | `open.jsonl` | One answer of `buddy open` per line, in the order of the calls in `tests/contract.rs` |
+| `note-sessions.jsonl` | `buddy notes --sessions` without a data directory, and then with sessions that wait, work and have finished. Two of them read alike, and show their IDs. One of another device is left out. |
 | `status.jsonl` | `buddy status --json` with no Buddy, with one that looks like the user's own pet, with a pet that cannot be drawn and a damaged `form.json`, which `forms.why_not` explains and is `null` for the others, with a Buddy that has evolved once and can do so again, and with the same one while another form is chosen |
 
 The folder `mod/` holds what only the tests of the mod need: whole scenes with real frames. They have no type of message and no field that the files above lack, so the tests of the desktop pet do not read them.
@@ -59,7 +60,7 @@ The files are the same on every system. `open.jsonl` is written and compared onl
 ## What is made fixed
 
 
-- The test chooses the IDs and the names of the devices, and the bottles are 90 minutes old, so that their text says `1h ago` for the next half hour.
+- The test chooses the IDs and the names of the devices, and the bottles are 90 minutes old, so that their text says `1h ago` for the next half hour. In `note-sessions.jsonl`, the work began half a minute before the minute that its text tells.
 - `at` counts from 1800000000000 in place of the moment at which the test began.
 - Outside `mod/`, only the first `frame` is kept, because their number depends on the machine. It has the pixels of the `still` in place of its own, because the pet moves. So those files do not hold what a frame looks like, or where later frames come among the other messages. `tests/frames.rs` does.
 - `data_directory` is `/data/buddy` in place of a temporary folder.

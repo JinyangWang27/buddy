@@ -6,8 +6,10 @@
 //!
 //! What works through the adapters is here too: `hook` with `record`, and `connect` with `entries`, `config_file` and
 //! `document`, which reads and writes the formats `json` and `yaml`. `processes` is for agents that run their hooks in the
-//! background. `usage` is about the limits of Claude Code.
+//! background. `usage` is about the limits of Claude Code, and `tokens` about what all agents have used, as the program
+//! ccusage counts it, which `ccusage` runs.
 
+mod ccusage;
 mod claude;
 mod codebuddy;
 mod codex;
@@ -24,6 +26,7 @@ mod processes;
 mod qwen;
 mod qwenwork;
 mod record;
+pub mod tokens;
 pub mod usage;
 mod workbuddy;
 mod yaml;

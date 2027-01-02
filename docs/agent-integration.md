@@ -243,7 +243,7 @@ Of these, the subagent, the interrupted turn, the approval, the shortened conver
 
 This is the full list. Nearly everything is in the [data directory](architecture.md#data-directory), and the end of this section names the rest. On macOS and Linux, only you can read what Buddy creates there. What an earlier version left readable for other users of the machine is closed when Buddy next writes to it.
 
-**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (such as `claude`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch, a rename and a change of species add the name, the species and the ID of your Buddy. An evolution adds that ID and the key of the form. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
+**In the event log** Each event holds its kind, such as `working` or `finished`, the time, a random ID, the random ID and the name of the device, the agent (such as `claude`), the agent's ID of the session, and the name of the folder it works in, without the path. An opened bottle adds the ID of its event. A hatch, a rename and a change of species add the name, the species and the ID of your Buddy. An evolution adds that ID and the key of the form. After [`buddy tokens on`](tokens.md#a-lifetime-of-tokens), there is one more event for each agent and day, with the day, the version of ccusage, the tokens of each model, and for each session a hash of its ID, its tokens and when it was last active on that day. The [domain model](domain-model.md#events) lists the fields. If you set up [sync](sync.md), a copy of this device's log goes to your repository. Nothing else leaves the device.
 
 **Only on this device**
 
@@ -255,6 +255,7 @@ This is the full list. Nearly everything is in the [data directory](architecture
 - The folder and the name of the file that you chose for [notes](notes.md#choose-the-folder), and if you chose no folder, the notes themselves. In a folder of yours, the notes are there and not in the data directory. A note holds what you typed and the time, and with `--session` or `/pet-note` the folder and the name of that session.
 - For [each note that comes back](notes.md#files), which are those with `--session` or `/pet-note`: its first line, up to 120 characters of it, the time, the agent and the ID of the session. At most 5 for a session and 200 in all. One that is older than seven days goes with the next such note.
 - With [`buddy usage --tee`](#the-limits-of-claude-code) in the status line, how much of its limits Claude Code has used, for each of the 20 latest sessions, with the ID of the session
+- After [`buddy tokens`](tokens.md), a file with empty settings for ccusage, and after `buddy tokens on`, that it is on and the version of ccusage
 - For each [recipe you have learned](skills.md#what-an-approval-is), its definition, the full path of the repository and that of the program
 - The address of your sync repository, which can hold a token or be a local path, a local copy of what is in it, and when the last sync worked or why it failed
 - The device's ID and name, and the pets you put there
@@ -265,7 +266,7 @@ This is the full list. Nearly everything is in the [data directory](architecture
 
 **Planned, not stored today** [Skills](skills.md#learning) of your own would add to both lists. The IDs of learned skills, your own included, would go to your sync repository. Nothing about the recipes of a repository does.
 
-**Never stored** The host name, the full path of a project unless you learn a recipe in it, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript.
+**Never stored** The host name, the full path of a project unless you learn a recipe in it, prompts, notification text, assistant messages, tool names, tool input and output, and the path of the transcript. Nor the counts that [`buddy tokens`](tokens.md) shows, until you turn that on.
 
 A bottle's text is composed from its kind, agent, project and device name, and on this device [the name of its session](#name-your-sessions). For events of this device, that is always the [current name](sync.md#labels). Beside the data directory, `buddy note` adds to the file in the folder you chose, `buddy connect` writes the hook entries, with the full path of `buddy`, into the settings of your agent, and the desktop pet keeps its settings and its place on the screen in [a folder of its own](../desktop/README.md#settings).
 

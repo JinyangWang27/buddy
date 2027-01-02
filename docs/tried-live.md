@@ -1,6 +1,6 @@
 # Tried live
 
-What was seen working in real programs, and what was not, up to version 0.6.0 and in what came after it. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex and the other agents, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
+What was seen working in real programs, and what was not, up to version 0.6.0 and in what came after it. Where neither a version of Buddy nor a date is named, it was 0.1.0 or before. CI and the tests use stand-ins for Claude Code, Codex and the other agents, ccusage, Rex, tmux and cmux, so only this page tells about the real ones. Everything was tried on macOS, except where Linux or Windows is named. On a Linux computer of its user, only the desktop pet and its jump to Ghostty were tried, on Omarchy. Nobody has tried Buddy on a Windows PC yet.
 
 ## Hooks
 
@@ -77,6 +77,23 @@ New in 0.2.0.
 | Prompt of zsh 5.9 and bash 3.2 | The line stood in the prompt. In zsh, the next prompt showed a session that had begun to wait meanwhile. |
 | Status line of Claude Code 2.1.358, in Rex | With `refreshInterval` 5 and made-up events in a temporary data directory: the line stood below the prompt. While the session was idle, it followed a session that began to wait and one that worked within seconds, and showed `some logs unread` after a damaged line. Not tried: without `refreshInterval`, the desktop app and VS Code. |
 | tmux | Not tried |
+
+## Tokens
+
+[`buddy tokens`](tokens.md) with the real [ccusage](https://github.com/ccusage/ccusage) on 2027-01-02, always with made-up sessions:
+
+| Where | State |
+| --- | --- |
+| Linux, macOS and Windows on computers of CI, with ccusage 20.1.8 from npm, pnpm and bun | Counted right. Each was called in a folder that had a `ccusage`, a `node` and a `bun` of its own, which only failed, and settings for ccusage that leave out days. None of these was used. |
+| macOS, with ccusage 20.1.3 from Homebrew | Counted right in the same folder |
+| Windows, in Git Bash, PowerShell and `cmd` | Works, also with a data directory whose path has a space, `%`, `&` and `é` |
+| Linux without a network | The same answer. No connection was tried, and no file was written but the settings for ccusage. |
+| A damaged history of Hermes Agent | The others were counted, and the warning stood below |
+| 169 MB of sessions on Linux | 60 milliseconds |
+| `buddy tokens on` on Linux, with made-up sessions of the five agents over 7 and over 180 days | Every day counted as ccusage did, and was stored once. Seven days took a tenth of a second, and 180 days with 2.5 GB of sessions a minute and a half. |
+| Between two data directories on Linux, by way of a git repository, one of them with version 0.7.0 of Buddy | The older one took the days in, showed the same Buddy and level, and passed every value on unchanged. The two new ones agreed on the sum. |
+| `buddy tokens on` on macOS and Windows | Only with a stand-in for ccusage, in CI |
+| The sessions of a person, Scoop, and version managers such as mise, asdf and Volta | Not tried |
 
 ## The skill for test output
 

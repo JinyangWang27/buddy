@@ -17,6 +17,7 @@
 | `buddy device-name [NAME]` | 显示或设置这台设备在漂流瓶里的名字。Buddy 从不记录主机名。 |
 | `buddy line` | 用一行显示有多少会话在等你、已完成和正在工作，可放进[状态栏或 shell 提示符](status-line.md) |
 | `buddy usage` | Claude Code 的 5 小时限额和每周限额用了多少，前提是它的[状态栏](status-line.md#the-limits-of-claude-code)已把这些数据传过来 |
+| `buddy tokens` | 在仍保留着的会话里，你的智能体用了多少 [token](tokens.md)，按智能体和模型列出。运行 `buddy tokens on` 之后，每一天的用量都会留下来，即使会话已被删除，而且你所有设备的日子会加在一起。由 [ccusage](https://github.com/ccusage/ccusage) 离线统计，它要你自己安装。 |
 | `cargo test --no-fail-fast 2>&1 \| buddy run test-failures`、`pytest 2>&1 \| buddy run test-failures` | 只显示[失败的测试](test-results.md)，每个都带位置和错误信息 |
 | `buddy skills`、`buddy learn NAME`、`buddy run NAME`、`buddy forget NAME` | [给智能体用的一条短命令](test-results.md#a-command-for-your-agent)：由仓库提供、经你批准的测试命令，返回同样简短的结果 |
 
@@ -37,7 +38,7 @@
 
 智能体还在工作，你忽然想到一件事。在 Claude Code 里输入 `/pet-note check the lock file too`，它就会写进这台设备上的一个 Markdown 文件。等这个会话下次需要你或完成时，笔记会在这台设备上再次出现：在 Claude Code 里，它显示在漂流瓶旁边；在 `buddy watch` 里和桌面上，要等你打开那只漂流瓶才会显示。
 
-`buddy note TEXT` 可以从任何终端添加笔记；桌面宠物菜单里的 [`Take a note…`](desktop.md#take-a-note)（记笔记）可以从任何应用添加。这两种笔记都只写进文件。文件是你的：可以用任何编辑器打开，也可以[换一个文件夹](notes.md#choose-the-folder)存放。`buddy sync` 从不发送笔记。详见[笔记](notes.md)。
+`buddy note TEXT` 可以从任何终端添加笔记；桌面宠物菜单里的 [`Take a note…`](desktop.md#take-a-note)（记笔记）可以从任何应用添加。这两种笔记都只写进文件，除非你在桌面上为笔记选了一个 Claude Code 会话，那样它也会随该会话再次出现。文件是你的：可以用任何编辑器打开，也可以[换一个文件夹](notes.md#choose-the-folder)存放。`buddy sync` 从不发送笔记。详见[笔记](notes.md)。
 
 ## 多台设备
 
