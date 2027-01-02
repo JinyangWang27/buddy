@@ -1,0 +1,200 @@
+{
+  "daily": [
+    {
+      "agent": "all",
+      "agents": [
+        {
+          "agent": "claude",
+          "cacheCreationTokens": 2000,
+          "cacheReadTokens": 30000,
+          "inputTokens": 10,
+          "modelBreakdowns": [
+            {
+              "cacheCreationTokens": 2000,
+              "cacheReadTokens": 30000,
+              "inputTokens": 10,
+              "modelName": "claude-opus-4-5-20251101",
+              "outputTokens": 500
+            }
+          ],
+          "modelsUsed": [
+            "claude-opus-4-5-20251101"
+          ],
+          "outputTokens": 500,
+          "totalTokens": 32510
+        }
+      ],
+      "cacheCreationTokens": 2000,
+      "cacheReadTokens": 30000,
+      "inputTokens": 10,
+      "metadata": {
+        "agents": [
+          "claude"
+        ]
+      },
+      "modelBreakdowns": [
+        {
+          "cacheCreationTokens": 2000,
+          "cacheReadTokens": 30000,
+          "inputTokens": 10,
+          "modelName": "claude-opus-4-5-20251101",
+          "outputTokens": 500
+        }
+      ],
+      "modelsUsed": [
+        "claude-opus-4-5-20251101"
+      ],
+      "outputTokens": 500,
+      "period": "2026-12-30",
+      "totalTokens": 32510
+    },
+    {
+      "agent": "all",
+      "agents": [
+        {
+          "agent": "claude",
+          "cacheCreationTokens": 1400,
+          "cacheReadTokens": 41000,
+          "inputTokens": 17,
+          "modelBreakdowns": [
+            {
+              "cacheCreationTokens": 1000,
+              "cacheReadTokens": 32000,
+              "inputTokens": 12,
+              "modelName": "claude-opus-4-5-20251101",
+              "outputTokens": 700
+            },
+            {
+              "cacheCreationTokens": 400,
+              "cacheReadTokens": 9000,
+              "inputTokens": 5,
+              "modelName": "claude-haiku-4-5-20251001",
+              "outputTokens": 300
+            }
+          ],
+          "modelsUsed": [
+            "claude-opus-4-5-20251101",
+            "claude-haiku-4-5-20251001"
+          ],
+          "outputTokens": 1000,
+          "totalTokens": 43417
+        },
+        {
+          "agent": "codex",
+          "cacheCreationTokens": 0,
+          "cacheReadTokens": 5000,
+          "inputTokens": 1000,
+          "modelBreakdowns": [
+            {
+              "cacheCreationTokens": 0,
+              "cacheReadTokens": 5000,
+              "inputTokens": 1000,
+              "modelName": "gpt-5.5",
+              "outputTokens": 200
+            }
+          ],
+          "modelsUsed": [
+            "gpt-5.5"
+          ],
+          "outputTokens": 200,
+          "totalTokens": 6200
+        }
+      ],
+      "cacheCreationTokens": 1400,
+      "cacheReadTokens": 46000,
+      "inputTokens": 1017,
+      "metadata": {
+        "agents": [
+          "claude",
+          "codex"
+        ]
+      },
+      "modelBreakdowns": [
+        {
+          "cacheCreationTokens": 1000,
+          "cacheReadTokens": 32000,
+          "inputTokens": 12,
+          "modelName": "claude-opus-4-5-20251101",
+          "outputTokens": 700
+        },
+        {
+          "cacheCreationTokens": 0,
+          "cacheReadTokens": 5000,
+          "inputTokens": 1000,
+          "modelName": "gpt-5.5",
+          "outputTokens": 200
+        },
+        {
+          "cacheCreationTokens": 400,
+          "cacheReadTokens": 9000,
+          "inputTokens": 5,
+          "modelName": "claude-haiku-4-5-20251001",
+          "outputTokens": 300
+        }
+      ],
+      "modelsUsed": [
+        "claude-haiku-4-5-20251001",
+        "claude-opus-4-5-20251101",
+        "gpt-5.5"
+      ],
+      "outputTokens": 1200,
+      "period": "2026-12-31",
+      "totalTokens": 49617
+    },
+    {
+      "agent": "all",
+      "agents": [
+        {
+          "agent": "qwen",
+          "cacheCreationTokens": 0,
+          "cacheReadTokens": 3000,
+          "inputTokens": 1000,
+          "modelBreakdowns": [
+            {
+              "cacheCreationTokens": 0,
+              "cacheReadTokens": 3000,
+              "inputTokens": 1000,
+              "modelName": "qwen3-coder-plus",
+              "outputTokens": 100
+            }
+          ],
+          "modelsUsed": [
+            "qwen3-coder-plus"
+          ],
+          "outputTokens": 100,
+          "totalTokens": 4160
+        }
+      ],
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 3000,
+      "inputTokens": 1000,
+      "metadata": {
+        "agents": [
+          "qwen"
+        ]
+      },
+      "modelBreakdowns": [
+        {
+          "cacheCreationTokens": 0,
+          "cacheReadTokens": 3000,
+          "inputTokens": 1000,
+          "modelName": "qwen3-coder-plus",
+          "outputTokens": 100
+        }
+      ],
+      "modelsUsed": [
+        "qwen3-coder-plus"
+      ],
+      "outputTokens": 100,
+      "period": "2027-01-01",
+      "totalTokens": 4160
+    }
+  ],
+  "totals": {
+    "cacheCreationTokens": 3400,
+    "cacheReadTokens": 79000,
+    "inputTokens": 2027,
+    "outputTokens": 1800,
+    "totalTokens": 86287
+  }
+}

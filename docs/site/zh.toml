@@ -23,6 +23,7 @@ nav = [
     { "状态栏里的一行" = "status-line.md" },
     { "简短的测试结果" = "test-results.md" },
     { "笔记" = "notes.md" },
+    { "Token 用量" = "tokens.md" },
   ] },
   { "宠物" = [
     { "桌面宠物" = "desktop.md" },

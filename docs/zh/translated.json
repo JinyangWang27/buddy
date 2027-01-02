@@ -17,7 +17,7 @@
   },
   "features": {
     "what-else-it-does": "512ab2723487",
-    "commands": "9e3dfbed3435",
+    "commands": "11f4fb5465f7",
     "notes": "811c97f4fc66",
     "on-several-devices": "a192a968914d",
     "your-own-pet": "1b47baa879eb",
@@ -68,7 +68,7 @@
     "connect-hermes-agent": "315f3b0bc4f2",
     "the-pane-of-a-hermes-session": "67d70b04ed41",
     "known-limits-of-hermes-agent": "59fdd557f56e",
-    "what-is-stored": "5b8121281551",
+    "what-is-stored": "ce50d01acdfd",
     "several-sessions": "868257e6dde5",
     "name-your-sessions": "79e9b1dbc060"
   },
@@ -150,6 +150,14 @@
     "where-it-shows": "67a9c7169d4f",
     "in-buddy-open": "9baac5245ed2",
     "limits": "9fbc9d31c78a"
+  },
+  "tokens": {
+    "tokens": "1602d10c3c1b",
+    "set-it-up": "40fa1fb2925c",
+    "what-it-shows": "fc395568eefd",
+    "when-there-is-no-answer": "fb1ddc21065e",
+    "what-is-read-and-what-leaves-the-device": "513cd3d1526f",
+    "for-programs": "1ce5610c99d6"
   },
   "sync": {
     "sync": "4f9960a338d6",

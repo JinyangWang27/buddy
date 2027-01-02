@@ -18,7 +18,7 @@ use std::process;
 
 use clap::{Args, Parser, Subcommand};
 
-use agent::{connect, hook, usage};
+use agent::{connect, hook, tokens, usage};
 use appearance::{look, pets};
 use base::{names, stdio};
 use companion::identity;
@@ -162,6 +162,13 @@ enum Command {
         /// the limits in what Claude Code sends and passes everything on.
         #[arg(long)]
         tee: bool,
+    },
+    /// Print how many tokens your agents have used in the sessions that they still keep on this device. The program
+    /// ccusage counts them, offline. Install it first, as Buddy does not bring it.
+    Tokens {
+        /// Print one JSON object instead.
+        #[arg(long)]
+        json: bool,
     },
     /// Add a note to a Markdown file on this device, by default `Buddy.md`. `buddy notes` says where it is. Without a
     /// text, or with `-` alone, it is read from a pipe.
@@ -433,6 +440,7 @@ fn main() {
         Command::Line => finish("line", line::run()),
         Command::Usage { tee: true } => finish("usage", usage::tee()),
         Command::Usage { tee: false } => finish("usage", usage::show()),
+        Command::Tokens { json } => finish("tokens", tokens::run(json)),
         Command::Note {
             session: Some(session),
             done: true,

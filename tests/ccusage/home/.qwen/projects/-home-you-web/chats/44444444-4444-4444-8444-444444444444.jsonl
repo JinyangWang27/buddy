@@ -1,0 +1,1 @@
+{"uuid":"q1","sessionId":"44444444-4444-4444-8444-444444444444","timestamp":"2027-01-01T09:00:00.000Z","type":"assistant","cwd":"/home/you/web","version":"0.34.0","model":"qwen3-coder-plus","usageMetadata":{"promptTokenCount":4000,"cachedContentTokenCount":3000,"candidatesTokenCount":100,"thoughtsTokenCount":60,"totalTokenCount":4160}}

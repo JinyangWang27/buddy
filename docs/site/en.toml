@@ -23,6 +23,7 @@ nav = [
     { "One line for a status line" = "status-line.md" },
     { "Short test results" = "test-results.md" },
     { "Notes" = "notes.md" },
+    { "Tokens" = "tokens.md" },
   ] },
   { "Your pet" = [
     { "On the desktop" = "desktop.md" },
