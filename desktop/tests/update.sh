@@ -34,6 +34,8 @@ app=$HOME/Applications/Buddy.app
 program=$app/Contents/MacOS/buddy-desktop
 own=$HOME/.local/bin/buddy
 compiled=$HOME/.cargo/bin/buddy
+cargo=$HOME/.cargo/bin/cargo
+has_own_cargo=
 new=99.0.0
 keychain=$work/test.keychain-db
 agent="buddy-update-test"
@@ -50,6 +52,8 @@ finish() {
     security list-keychains -d user -s ${searched[@]+"${searched[@]}"} || true
     security delete-keychain "$keychain" 2> /dev/null || true
     rm -rf "$work" "$app" "$compiled"
+    [ -z "$has_own_cargo" ] || rm -f "$cargo"
+    [ ! -e "$cargo.kept" ] || mv -f "$cargo.kept" "$cargo"
 }
 trap finish EXIT
 
@@ -247,8 +251,9 @@ default: fail("it knows menu, choose and answer")
 END
 swiftc -o "$work/hand" "$work/hand.swift"
 
-# The programs of others, which write down what they are asked. They come first on the only `PATH` that the pet gets, before
-# the real cargo of this machine. Claude Code lists what is in one file, and cargo fails while another one is there.
+# The programs of others, which write down what they are asked. They come first on the only `PATH` that the pet gets. The
+# cargo that counts lies beside its `buddy`, where the real one of this machine makes room for it until the end. The one on
+# the `PATH` only tells that it was asked. Claude Code lists what is in one file, and cargo fails while another one is there.
 mkdir "$work/bin"
 touch "$work/ran"
 echo '[]' > "$work/plugins"
@@ -260,12 +265,20 @@ echo "claude \$*" >> "$work/ran"
 END
 cat > "$work/bin/cargo" <<END
 #!/bin/sh
+echo "cargo of the PATH \$*" >> "$work/ran"
+exit 1
+END
+mkdir -p "$(dirname "$cargo")"
+[ ! -e "$cargo" ] || mv "$cargo" "$cargo.kept"
+has_own_cargo=1
+cat > "$cargo" <<END
+#!/bin/sh
 echo "cargo \$*" >> "$work/ran"
 [ ! -e "$work/no-room" ] || { echo "error: there is no room" >&2; exit 101; }
 head -c 3000000 /dev/zero >&2
 cp "$work/newer" "$compiled.new" && mv "$compiled.new" "$compiled"
 END
-chmod +x "$work/bin/claude" "$work/bin/cargo"
+chmod +x "$work/bin/claude" "$work/bin/cargo" "$cargo"
 pet_path=$work/bin:/usr/bin:/bin:/usr/sbin:/sbin
 # What the two were asked since the last look at it.
 asked_others() {
@@ -369,7 +382,7 @@ echo "== A good release replaces both, and the pet comes back"
 echo '[{"id":"buddy@buddy","version":"0123456789ab","scope":"user","enabled":true}]' > "$work/plugins"
 for_the_mod="claude plugin marketplace update buddy
 claude plugin update buddy@buddy --scope user"
-for_both="cargo install buddy-cli --version $new --locked
+for_both="cargo install buddy-cli --version $new --locked --root $HOME/.cargo
 $for_the_mod"
 update rest by_hand "$compiled"
 wait_for runs_with --updated
@@ -391,7 +404,7 @@ put "$buddy"
 echo nothing | pbcopy
 look "$pet" fails Update
 "$work/hand" "$pet" answer "Copy the command" || fail "the pet does not say that cargo failed"
-copied() { [ "$(pbpaste)" = "cargo install buddy-cli" ]; }
+copied() { [ "$(pbpaste)" = "cargo install buddy-cli --root ~/.cargo" ]; }
 wait_for copied
 [ "$(asked_others)" = "claude plugin list --json
 $for_both" ] || fail "the mod was not updated after cargo failed"

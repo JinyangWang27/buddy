@@ -79,9 +79,9 @@ fn program(app: &AppHandle) -> (Option<Program>, Vec<(OsString, OsString)>) {
         let inner = shared.lock();
         (inner.program.buddy.clone(), inner.program.env.clone())
     };
-    let program = file.and_then(|file| {
-        let version = Version::of_program(&file, &env)?;
-        Some(Program { file, version })
+    let program = file.map(|file| Program {
+        version: Version::of_program(&file, &env),
+        file,
     });
     (program, env)
 }
@@ -152,7 +152,7 @@ fn replace(
     thread::spawn(move || {
         let home = env::home_dir();
         let program = program
-            .filter(|program| program.version < newest && program.is_download(home.as_deref()));
+            .filter(|program| program.is_older(newest) && program.is_download(home.as_deref()));
         let file = program.as_ref().map(|program| program.file.as_path());
         let replaced = updater.replace(&releases(), newest, file);
         on_main(&app, move |app| match replaced {

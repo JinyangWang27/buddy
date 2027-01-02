@@ -8,6 +8,7 @@
 
 use std::ffi::OsString;
 use std::fmt;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::str::FromStr;
@@ -15,7 +16,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{locate, process};
+use crate::locate;
+use crate::process::{self, Finished};
 
 pub mod left;
 pub mod release;
@@ -86,7 +88,8 @@ impl FromStr for Version {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Program {
     pub file: PathBuf,
-    pub version: Version,
+    /// `None` if it did not say it. Then nothing is claimed about it, and nothing is done to it.
+    pub version: Option<Version>,
 }
 
 /// Whoever brought a program also updates it. A further way is one more entry in `WAYS`.
@@ -99,10 +102,13 @@ struct Way {
     command: &'static str,
     /// Whether the pet may have it done: only if this way then renews the very file that the pet runs.
     renews: fn(&Program, Option<&Path>) -> bool,
-    /// The program that does it, its arguments, in which `NEWEST` stands for the version, and its variables.
+    /// The program that does it, its arguments, in which `NEWEST` stands for the version and `ROOT` for the folder of
+    /// cargo, and its variables.
     tool: &'static str,
     args: &'static [&'static str],
     env: &'static [(&'static str, &'static str)],
+    /// Starts that one, and decides whether it ends with the pet.
+    run: fn(Command, Duration) -> io::Result<Finished>,
     /// What to know before, if anything.
     takes: &'static str,
     /// Why there can be no new version although it has worked.
@@ -110,6 +116,7 @@ struct Way {
 }
 
 const NEWEST: &str = "NEWEST";
+const ROOT: &str = "ROOT";
 
 const WAYS: &[Way] = &[
     Way {
@@ -118,10 +125,21 @@ const WAYS: &[Way] = &[
         command: "cargo install buddy-cli",
         renews: Program::is_from_cargo,
         tool: "cargo",
-        args: &["install", "buddy-cli", "--version", NEWEST, "--locked"],
+        // The folder is named, because the variables and the settings of cargo can name another one.
+        args: &[
+            "install",
+            "buddy-cli",
+            "--version",
+            NEWEST,
+            "--locked",
+            "--root",
+            ROOT,
+        ],
         env: &[("CARGO_TERM_COLOR", "never")],
+        // It has changed nothing until it has compiled all of it, which nobody waits for once the pet is gone.
+        run: process::run,
         takes: " from crates.io, which takes some minutes",
-        stays: "Maybe cargo is set to install into another folder",
+        stays: "Maybe something else has put an older file in the place of the one that cargo installed",
     },
     Way {
         name: "Homebrew",
@@ -132,6 +150,8 @@ const WAYS: &[Way] = &[
         args: &["upgrade", "buddy"],
         // Otherwise, it looks for new versions only once a day, and would not see a release of today.
         env: &[("HOMEBREW_AUTO_UPDATE_SECS", "1")],
+        // Between the old version and the new one, there is none.
+        run: process::run_apart,
         takes: "",
         stays: "Homebrew gets a new version some time after its release",
     },
@@ -142,6 +162,10 @@ fn is_link(file: &Path) -> bool {
 }
 
 impl Program {
+    pub fn is_older(&self, newest: Version) -> bool {
+        self.version.is_some_and(|version| version < newest)
+    }
+
     /// Whether it lies where a download goes, as npx does it too. The pet may replace that one, but no link to one of
     /// somebody else.
     pub fn is_download(&self, home: Option<&Path>) -> bool {
@@ -151,11 +175,15 @@ impl Program {
     /// Whether it is the one that cargo installs for this user, or a link to it. One that is itself a link leads to a build
     /// of the user's own.
     fn is_from_cargo(&self, home: Option<&Path>) -> bool {
-        let target = self.file.canonicalize().ok();
-        locate::from_cargo(home)
-            .filter(|own| !is_link(own))
-            .and_then(|own| own.canonicalize().ok())
-            .is_some_and(|own| target == Some(own))
+        self.cargo_root(home).is_some()
+    }
+
+    /// The folder that cargo has to install into to renew this one, which has it in its `bin`.
+    fn cargo_root(&self, home: Option<&Path>) -> Option<PathBuf> {
+        let own = locate::from_cargo(home).filter(|own| !is_link(own))?;
+        let is_own = own.canonicalize().ok()? == self.file.canonicalize().ok()?;
+        let root = own.parent()?.parent()?;
+        is_own.then(|| root.into())
     }
 
     /// Whether it is the link that Homebrew sets anew with each version. The folder of one version goes with the next, so
@@ -188,12 +216,24 @@ impl Program {
         }
     }
 
+    /// The same for one that the pet leaves alone.
+    fn stays(&self, version: Version, home: Option<&Path>) -> String {
+        let how = self.how(home);
+        format!("The program buddy stays {version}. {how}")
+    }
+
     /// The command that updates it. `None` if nothing tells how it came here.
-    fn command(&self, home: Option<&Path>) -> Option<&'static str> {
+    fn command(&self, home: Option<&Path>) -> Option<String> {
         if self.is_download(home) {
-            return Some(NPX);
+            return Some(NPX.into());
         }
-        self.way(home).map(|way| way.command)
+        let command = self.way(home)?.command;
+        // In a shell too, cargo can be set to install into another folder.
+        Some(match self.cargo_root(home) {
+            Some(root) if cfg!(windows) => format!("{command} --root \"{}\"", root.display()),
+            Some(_) => format!("{command} --root ~/.cargo"),
+            None => command.into(),
+        })
     }
 
     /// The way by which the pet can have it updated. On Windows there is none: a program that runs cannot be replaced, and
@@ -237,8 +277,9 @@ pub struct Here<'a> {
 }
 
 impl Here<'_> {
-    fn older_program(&self, newest: Version) -> Option<&Program> {
-        self.program.filter(|program| program.version < newest)
+    fn older_program(&self, newest: Version) -> Option<(&Program, Version)> {
+        let program = self.program.filter(|program| program.is_older(newest))?;
+        Some((program, program.version?))
     }
 
     /// Whether the newest release has something for this device.
@@ -249,7 +290,7 @@ impl Here<'_> {
     /// What can be updated beside the pet, apart from what comes with it.
     pub fn parts(&self, newest: Version) -> Vec<Part> {
         let program = self.older_program(newest);
-        let has_way = program.is_some_and(|program| program.own_way(self.home).is_some());
+        let has_way = program.is_some_and(|(program, _)| program.own_way(self.home).is_some());
         let can = |part: &Part| match part {
             Part::Program => has_way,
             Part::Mod => self.has_mod,
@@ -320,7 +361,7 @@ pub fn answer<U>(newest: Version, here: &Here, updater: Option<U>) -> Answer<U> 
         };
     };
     let program = here.older_program(newest);
-    let is_download = program.is_some_and(|program| program.is_download(here.home));
+    let is_download = program.is_some_and(|(program, _)| program.is_download(here.home));
     let mut lines = here.list(&parts);
     if is_download {
         lines.insert(0, format!("• {}", Part::Program.name()));
@@ -331,9 +372,9 @@ pub fn answer<U>(newest: Version, here: &Here, updater: Option<U>) -> Answer<U> 
         let pet = "• the pet, which will be gone for a moment and then come back";
         format!("{news}\n\nThis updates:\n{pet}\n{}", lines.join("\n"))
     };
-    if let Some(program) = program.filter(|_| !is_download && !parts.contains(&Part::Program)) {
-        let how = program.how(here.home);
-        text += &format!("\n\nThe program buddy stays {}. {how}", program.version);
+    let has_way = is_download || parts.contains(&Part::Program);
+    if let Some((program, version)) = program.filter(|_| !has_way) {
+        text += &format!("\n\n{}", program.stays(version, here.home));
     }
     Answer::Ask {
         text,
@@ -345,7 +386,7 @@ pub fn answer<U>(newest: Version, here: &Here, updater: Option<U>) -> Answer<U> 
 pub fn rest<U>(newest: Version, here: &Here) -> Option<Answer<U>> {
     let parts = here.parts(newest);
     let list = format!("This updates:\n{}", here.list(&parts).join("\n"));
-    let Some(program) = here.older_program(newest) else {
+    let Some((program, version)) = here.older_program(newest) else {
         let text = format!(
             "You have the newest Buddy, {}.\n\nNothing tells whether the mod in Claude Code is the newest too. Updating it does no harm.",
             here.pet
@@ -356,8 +397,7 @@ pub fn rest<U>(newest: Version, here: &Here) -> Option<Answer<U>> {
         });
     };
     let news = format!(
-        "The pet is up to date, but the program buddy is still {}, and {newest} is out.",
-        program.version
+        "The pet is up to date, but the program buddy is still {version}, and {newest} is out."
     );
     let how = program.how(here.home);
     Some(if parts.contains(&Part::Program) {
@@ -365,15 +405,17 @@ pub fn rest<U>(newest: Version, here: &Here) -> Option<Answer<U>> {
             text: format!("{news}\n\n{list}"),
             offer: Offer::Rest(parts),
         }
+    } else if !parts.is_empty() {
+        // Whoever keeps a build of their own would otherwise never come to the mod.
+        let stays = program.stays(version, here.home);
+        Answer::Ask {
+            text: format!("{news}\n\n{list}\n\n{stays}"),
+            offer: Offer::Rest(parts),
+        }
     } else if let Some(command) = program.command(here.home) {
         Answer::Ask {
-            text: format!("{news}\n\n{how}{}", later(&parts)),
-            offer: Offer::Copy(command.into()),
-        }
-    } else if !parts.is_empty() {
-        Answer::Ask {
-            text: format!("{news} {how}\n\n{list}"),
-            offer: Offer::Rest(parts),
+            text: format!("{news}\n\n{how}"),
+            offer: Offer::Copy(command),
         }
     } else {
         Answer::Tell(format!("{news} {how}"))
@@ -404,8 +446,13 @@ pub fn next<U>(
         has_mod: agreed.map_or_else(has_mod, |agreed| agreed.contains(&Part::Mod)),
         home,
     };
-    let is_agreed = |part: &Part| agreed.is_some_and(|agreed| agreed.contains(part));
-    let parts: Vec<_> = here.parts(own).into_iter().filter(is_agreed).collect();
+    // A program that does not say its version, or that the pet can no longer have updated, is told and not passed over.
+    let is_done = |part: &Part| {
+        let version = program.and_then(|program| program.version);
+        *part == Part::Program && version.is_some_and(|version| version >= own)
+    };
+    let agreed = agreed.unwrap_or_default().iter().copied();
+    let parts: Vec<_> = agreed.filter(|part| !is_done(part)).collect();
     if !parts.is_empty() {
         return Next::Update(parts);
     }
@@ -509,7 +556,7 @@ mod tests {
     fn program(file: impl Into<PathBuf>, text: &str) -> Program {
         Program {
             file: file.into(),
-            version: version(text),
+            version: Some(version(text)),
         }
     }
 
@@ -597,7 +644,8 @@ mod tests {
             ("/x/tools/buddy", None),
         ] {
             let buddy = program(file, "0.6.0");
-            assert_eq!(buddy.command(Some(Path::new("/home/pat"))), command);
+            let found = buddy.command(Some(Path::new("/home/pat")));
+            assert_eq!(found.as_deref(), command);
         }
     }
 
@@ -612,15 +660,20 @@ mod tests {
         assert_eq!(text, format!("{news}\n\n{how}"));
         let copy = Some(Offer::Copy("cargo install buddy-cli".into()));
         assert_eq!(offer, copy);
+        // With the mod, there is something that the pet can do.
+        let only_mod = Some(Offer::Rest(vec![Part::Mod]));
+        let list = "This updates:\n• the mod in Claude Code";
+        let stays = format!("The program buddy stays 0.6.0. {how}");
         let (text, offer) = told("0.7.0", Some(&buddy), true, home, true);
-        assert!(text.ends_with(&format!(
-            "{how}\n\nThen check again, to update the mod in Claude Code."
-        )));
-        assert_eq!(offer, copy);
+        assert_eq!(text, format!("{news}\n\n{list}\n\n{stays}"));
+        assert_eq!(offer, only_mod);
         // While the pet updates itself, it says so too.
-        let (text, offer) = told("0.6.0", Some(&buddy), false, home, true);
-        assert!(text.ends_with(&format!("\n\nThe program buddy stays 0.6.0. {how}")));
-        assert_eq!(offer, Some(Offer::Update((), vec![])));
+        for (has_mod, parts) in [(false, vec![]), (true, vec![Part::Mod])] {
+            let (text, offer) = told("0.6.0", Some(&buddy), has_mod, home, true);
+            assert!(text.ends_with(&format!("\n\n{stays}")), "{text}");
+            assert_eq!(text.contains("\n• the mod in Claude Code\n"), has_mod);
+            assert_eq!(offer, Some(Offer::Update((), parts)));
+        }
 
         let buddy = program("/x/tools/buddy", "0.6.0");
         let how = "Update it the way you installed it: /x/tools/buddy";
@@ -629,9 +682,9 @@ mod tests {
         let (text, offer) = told("0.7.0", Some(&buddy), true, home, true);
         assert_eq!(
             text,
-            format!("{news} {how}\n\nThis updates:\n• the mod in Claude Code")
+            format!("{news}\n\n{list}\n\nThe program buddy stays 0.6.0. {how}")
         );
-        assert_eq!(offer, Some(Offer::Rest(vec![Part::Mod])));
+        assert_eq!(offer, only_mod);
     }
 
     #[cfg(unix)]
@@ -680,6 +733,25 @@ mod tests {
         assert_eq!(offer, Some(Offer::Update((), vec![])));
         let (_, offer) = ask("0.7.0", &download, false);
         assert_eq!(offer, Some(Offer::Copy(NPX.into())));
+        let (text, offer) = ask("0.7.0", &download, true);
+        assert!(
+            text.ends_with(
+                "stays 0.6.0. To update it, run this in a terminal:\nnpx buddy-pet@latest"
+            )
+        );
+        assert_eq!(offer, Some(Offer::Rest(vec![Part::Mod])));
+
+        // A build of the user's own in the place of the one of cargo.
+        let build = home.join("target/buddy");
+        touch(&build);
+        std::fs::remove_file(&from_cargo.file).unwrap();
+        std::os::unix::fs::symlink(&build, &from_cargo.file).unwrap();
+        let (text, offer) = ask("0.7.0", &from_cargo, true);
+        assert!(
+            text.contains("\n\nThe program buddy stays 0.6.0. "),
+            "{text}"
+        );
+        assert_eq!(offer, Some(Offer::Rest(vec![Part::Mod])));
     }
 
     #[cfg(unix)]
@@ -691,7 +763,7 @@ mod tests {
         let old = program(dir.path().join(".cargo/bin/buddy"), "0.6.0");
         touch(&old.file);
         let new = Program {
-            version: own,
+            version: Some(own),
             ..old.clone()
         };
         let next = |program: &Program, agreed: Option<&[Part]>, has_mod: bool| {
@@ -715,6 +787,25 @@ mod tests {
         assert_eq!(offered(next(&old, None, true)), Offer::Rest(all.into()));
         assert_eq!(offered(next(&old, None, false)), only_program);
         assert_eq!(next(&new, None, false), Next::Nothing);
+
+        // What cannot be done any more is not passed over, so that the user hears why.
+        let silent = Program {
+            version: None,
+            ..old.clone()
+        };
+        std::fs::remove_file(&old.file).unwrap();
+        for program in [Some(&silent), Some(&old), None] {
+            let next = super::next::<()>(own, program, home, Some(all), || false);
+            assert_eq!(next, Next::Update(all.into()));
+        }
+        // Without an agreement, nothing is claimed about it.
+        assert_eq!(next(&silent, None, false), Next::Nothing);
+        // An older pet has asked for nothing, and the program is not one of cargo now.
+        let Next::Show(Answer::Ask { text, offer }) = next(&old, None, true) else {
+            panic!("the mod is not offered");
+        };
+        assert!(text.ends_with("run this in a terminal:\ncargo install buddy-cli"));
+        assert_eq!(offer, Offer::Rest(vec![Part::Mod]));
     }
 
     #[cfg(unix)]
@@ -730,6 +821,10 @@ mod tests {
         let own = home.join(".cargo/bin/buddy");
         touch(&own);
         assert_eq!(way(&own), Some("cargo"));
+        // In a terminal, cargo has to be told the folder too.
+        let by_hand = program(&own, "0.6.0").command(Some(&home));
+        let expected = "cargo install buddy-cli --root ~/.cargo";
+        assert_eq!(by_hand.as_deref(), Some(expected));
         let link = dir.path().join("bin/buddy");
         std::fs::create_dir(link.parent().unwrap()).unwrap();
         symlink(&own, &link).unwrap();
@@ -769,11 +864,11 @@ mod tests {
 
         std::os::unix::fs::symlink(&cellar, &file).unwrap();
         assert!(!here.is_download(home));
-        assert_eq!(here.command(home), Some("brew upgrade buddy"));
+        assert_eq!(here.command(home).as_deref(), Some("brew upgrade buddy"));
         std::fs::remove_file(&file).unwrap();
         std::fs::write(&file, "").unwrap();
         assert!(here.is_download(home) && !here.is_download(None));
-        assert_eq!(here.command(home), Some(NPX));
+        assert_eq!(here.command(home).as_deref(), Some(NPX));
         assert!(!program("/usr/bin/buddy", "0.6.0").is_download(home));
     }
 

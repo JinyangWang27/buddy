@@ -6,14 +6,14 @@
 //! the pet.
 
 use std::ffi::OsString;
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::io::{self, ErrorKind};
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
 use serde_json::Value;
 
-use super::{Answer, NEWEST, Offer, Part, Program, Version};
+use super::{Answer, NEWEST, Offer, Part, Program, ROOT, Version, Way};
 use crate::process::{self, Finished};
 use crate::{locate, text};
 
@@ -24,6 +24,8 @@ const MOD_STEPS: [&[&str]; 2] = [
     &["plugin", "marketplace", "update", "buddy"],
     &["plugin", "update", MOD[0], "--scope", MOD[1]],
 ];
+/// Why a program is not updated that the pet could have updated before.
+const GONE: &str = "It is not where it was";
 const MOD_COMMAND: &str =
     "claude plugin marketplace update buddy\nclaude plugin update buddy@buddy --scope user";
 
@@ -35,7 +37,7 @@ const PATIENCE: [Duration; 2] = [Duration::from_secs(30 * 60), Duration::from_se
 /// Whether the mod is installed for the user. Without Claude Code, or if it says anything else, it is not.
 pub fn has_mod(env: &[(OsString, OsString)]) -> bool {
     let list = || {
-        let mut command = tool("claude", env)?;
+        let mut command = on_path("claude", env)?;
         command.args(["plugin", "list", "--json"]);
         let finished = process::run(command, LOOK).ok()?;
         (finished.code == Some(0)).then_some(finished.stdout)
@@ -65,8 +67,9 @@ pub enum Event {
 /// What came of it.
 #[derive(Debug)]
 pub struct Report {
-    newest: Version,
-    worked: Vec<Part>,
+    /// What the program says that it is now, if it was updated.
+    program: Option<Version>,
+    is_mod_new: bool,
     failed: Vec<Failed>,
     /// The hooks name the folder of one version, which is gone.
     has_moved: bool,
@@ -76,7 +79,8 @@ pub struct Report {
 struct Failed {
     part: Part,
     why: String,
-    command: &'static str,
+    /// `None` if nothing tells how the user can do it.
+    command: Option<String>,
 }
 
 /// Updates these parts, one after the other.
@@ -91,65 +95,96 @@ fn run_within(
     mut hear: impl FnMut(Event),
 ) -> Report {
     let mut report = Report {
-        newest: wanted.newest,
-        worked: Vec::new(),
+        program: None,
+        is_mod_new: false,
         failed: Vec::new(),
         has_moved: false,
     };
     for &part in parts {
         hear(Event::Begins(part));
         let (command, result) = match part {
-            Part::Program => update_program(patience[0], wanted),
-            Part::Mod => (MOD_COMMAND, update_mod(patience[1], wanted.env)),
+            Part::Program => {
+                let (command, result) = update_program(patience[0], wanted);
+                (command, result.map(|now| report.program = Some(now)))
+            }
+            Part::Mod => {
+                let result = update_mod(patience[1], wanted.env);
+                report.is_mod_new = result.is_ok();
+                (Some(MOD_COMMAND.into()), result)
+            }
         };
         match result {
-            Ok(()) => {
-                hear(Event::Worked(part));
-                report.worked.push(part);
-            }
+            Ok(()) => hear(Event::Worked(part)),
             Err(why) => report.failed.push(Failed { part, why, command }),
         }
     }
     let by_homebrew = |program: &Program| program.is_from_homebrew(wanted.home);
     report.has_moved = cfg!(target_os = "linux")
-        && report.worked.contains(&Part::Program)
+        && report.program.is_some()
         && wanted.program.is_some_and(by_homebrew);
     report
 }
 
-/// The command that does the same, and what came of it.
-fn update_program(patience: Duration, wanted: &Wanted) -> (&'static str, Result<(), String>) {
-    let program = wanted.program;
-    let way = program.and_then(|program| program.own_way(wanted.home));
-    let (Some(program), Some(way)) = (program, way) else {
-        return (super::NPX, Err("It is not where it was".into()));
-    };
-    let newest = wanted.newest.to_string();
-    let update = || {
-        let mut command = tool(way.tool, wanted.env).ok_or_else(|| not_found(way.tool))?;
-        let args = way.args.iter();
-        command.args(args.map(|arg| if *arg == NEWEST { &newest } else { *arg }));
-        command.envs(way.env.iter().copied());
-        finish(way.name, command, patience)?;
-        // Only what the pet runs now counts.
-        match Version::of_program(&program.file, wanted.env) {
-            Some(version) if version >= wanted.newest => Ok(()),
-            Some(version) => Err(format!(
-                "{} found nothing wrong, but it is still {version}. {}",
-                way.name, way.stays
-            )),
-            None => Err(format!("{} does not run now", program.file.display())),
+/// The command that does the same, if there is one, and the version that it is now.
+fn update_program(
+    patience: Duration,
+    wanted: &Wanted,
+) -> (Option<String>, Result<Version, String>) {
+    let way = |program: &Program| program.own_way(wanted.home);
+    let by_hand = wanted
+        .program
+        .and_then(|program| program.command(wanted.home));
+    let result = match wanted.program.map(|program| (program, way(program))) {
+        Some((program, Some(way))) if program.version.is_some() => {
+            update_by(way, program, patience, wanted)
         }
+        Some((_, Some(_))) => Err("It did not say its version".into()),
+        _ => Err(GONE.into()),
     };
-    (way.command, update())
+    (by_hand, result)
+}
+
+fn update_by(
+    way: &Way,
+    program: &Program,
+    patience: Duration,
+    wanted: &Wanted,
+) -> Result<Version, String> {
+    let mut command = tool(way, program, wanted.env).ok_or_else(|| not_found(way.tool))?;
+    for arg in way.args {
+        match *arg {
+            NEWEST => command.arg(wanted.newest.to_string()),
+            ROOT => command.arg(program.cargo_root(wanted.home).ok_or(GONE)?),
+            arg => command.arg(arg),
+        };
+    }
+    command.envs(way.env.iter().copied());
+    let ended = finish(way.name, way.run, command, patience);
+    // Only what the pet runs now counts. Homebrew can have installed it and then fail at something else.
+    match (Version::of_program(&program.file, wanted.env), ended) {
+        (Some(version), _) if version >= wanted.newest => Ok(version),
+        (Some(_), Err(why)) => Err(why),
+        (Some(version), Ok(())) => Err(format!(
+            "{} found nothing wrong, but it is still {version}. {}",
+            way.name, way.stays
+        )),
+        (None, ended) => {
+            let why = ended.err().map(|why| format!("{}. ", without_dot(&why)));
+            let file = program.file.display();
+            Err(format!(
+                "{}{file} does not say its version now",
+                why.unwrap_or_default()
+            ))
+        }
+    }
 }
 
 fn update_mod(patience: Duration, env: &[(OsString, OsString)]) -> Result<(), String> {
     // The second one alone would look only at what the last refresh has brought.
     MOD_STEPS.iter().try_for_each(|args| {
-        let mut command = tool("claude", env).ok_or_else(|| not_found("claude"))?;
+        let mut command = on_path("claude", env).ok_or_else(|| not_found("claude"))?;
         command.args(*args);
-        finish("Claude Code", command, patience)
+        finish("Claude Code", process::run_apart, command, patience)
     })
 }
 
@@ -157,18 +192,38 @@ fn not_found(tool: &str) -> String {
     format!("The program {tool} was not found")
 }
 
-/// One of the programs of others, with the variables of the pet's processes and without colors in what it says.
-fn tool(name: &str, env: &[(OsString, OsString)]) -> Option<Command> {
+/// The one that installed this program, which lies beside it, or else the first on the `PATH`. Another one can come before
+/// it there, such as a cargo of Homebrew before that of rustup.
+fn tool(way: &Way, program: &Program, env: &[(OsString, OsString)]) -> Option<Command> {
+    let target = program.file.canonicalize().ok();
+    let beside = target.iter().chain([&program.file]);
+    beside
+        .map(|file| file.with_file_name(way.tool))
+        .find(|file| locate::can_run(file))
+        .map(|file| command(&file, env))
+        .or_else(|| on_path(way.tool, env))
+}
+
+fn on_path(name: &str, env: &[(OsString, OsString)]) -> Option<Command> {
     let (_, path) = env.iter().find(|(name, _)| name == "PATH")?;
-    let file: PathBuf = locate::on_path(name, path)?;
+    Some(command(&locate::on_path(name, path)?, env))
+}
+
+/// One of the programs of others, with the variables of the pet's processes and without colors in what it says.
+fn command(file: &Path, env: &[(OsString, OsString)]) -> Command {
     let mut command = Command::new(file);
     command.envs(env.iter().cloned()).env("NO_COLOR", "1");
-    Some(command)
+    command
 }
 
 /// Runs it to its end. The error says why it did not work, for the user.
-fn finish(name: &str, command: Command, patience: Duration) -> Result<(), String> {
-    let finished = process::run(command, patience).map_err(|e| match e.kind() {
+fn finish(
+    name: &str,
+    run: fn(Command, Duration) -> io::Result<Finished>,
+    command: Command,
+    patience: Duration,
+) -> Result<(), String> {
+    let finished = run(command, patience).map_err(|e| match e.kind() {
         ErrorKind::TimedOut => format!("{name} took too long"),
         _ => format!("{name} did not start: {e}"),
     })?;
@@ -199,18 +254,30 @@ fn reason(finished: &Finished) -> Option<String> {
     last(&finished.stderr).or_else(|| last(&finished.stdout))
 }
 
+fn without_dot(text: &str) -> &str {
+    text.trim_end_matches('.')
+}
+
 impl Report {
-    /// One line if all of it worked and the hooks still do. Otherwise what did not and why, with the commands that do it by hand.
+    /// One line if all of it worked and the hooks still do. Otherwise what did not and why, with the commands that do it by
+    /// hand.
     pub fn answer<U>(&self) -> Answer<U> {
-        let worked = self.worked.iter().map(|part| match part {
-            Part::Program if self.has_moved => format!(
-                "The program buddy is {} now. Run buddy connect again, because the hooks name the folder of the old one",
-                self.newest
-            ),
-            Part::Program => format!("The program buddy is {} now", self.newest),
-            Part::Mod => "The mod is the newest now. Type /reload-plugins in open sessions of Claude Code".into(),
-        });
-        let worked = worked.collect::<Vec<_>>().join(". ");
+        let mut worked = Vec::new();
+        if let Some(version) = self.program {
+            worked.push(format!("The program buddy is {version} now"));
+        }
+        if self.has_moved {
+            worked.push(
+                "Run buddy connect again, because the hooks name the folder of the old one".into(),
+            );
+        }
+        if self.is_mod_new {
+            worked.push(
+                "The mod is the newest now. Type /reload-plugins in open sessions of Claude Code"
+                    .into(),
+            );
+        }
+        let worked = worked.join(". ");
         if self.failed.is_empty() && self.has_moved {
             return Answer::Note(format!("{worked}."));
         }
@@ -220,17 +287,20 @@ impl Report {
         let mut texts: Vec<_> = (self.failed.iter())
             .map(|failed| {
                 let name = failed.part.name().replacen("the", "The", 1);
-                format!(
-                    "{name} was not updated. {}.",
-                    failed.why.trim_end_matches('.')
-                )
+                format!("{name} was not updated. {}.", without_dot(&failed.why))
             })
             .collect();
         if !worked.is_empty() {
             texts.push(format!("{worked}."));
         }
-        let commands: Vec<_> = self.failed.iter().map(|failed| failed.command).collect();
-        let commands = commands.join("\n");
+        let commands = self
+            .failed
+            .iter()
+            .filter_map(|failed| failed.command.as_deref());
+        let commands = commands.collect::<Vec<_>>().join("\n");
+        if commands.is_empty() {
+            return Answer::Note(texts.join("\n\n"));
+        }
         texts.push(format!(
             "To update by hand, run this in a terminal:\n{commands}"
         ));
@@ -249,14 +319,15 @@ mod tests {
         let failed = failed.iter().map(|(part, why)| Failed {
             part: *part,
             why: (*why).into(),
-            command: match part {
-                Part::Program => "brew upgrade buddy",
-                Part::Mod => MOD_COMMAND,
-            },
+            command: Some(match part {
+                Part::Program => "brew upgrade buddy".into(),
+                Part::Mod => MOD_COMMAND.into(),
+            }),
         });
+        let is_new = |part| worked.contains(&part);
         Report {
-            newest: "0.9.0".parse().unwrap(),
-            worked: worked.into(),
+            program: is_new(Part::Program).then(|| "0.9.0".parse().unwrap()),
+            is_mod_new: is_new(Part::Mod),
             failed: failed.collect(),
             has_moved,
         }
@@ -342,13 +413,14 @@ mod tests {
 #[cfg(all(test, unix))]
 mod with_programs {
     use std::fs;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt, symlink};
     use std::time::Instant;
 
     use super::*;
     use crate::process::write_script;
 
     const BOTH: &[Part] = &[Part::Program, Part::Mod];
+    const BY_HAND: &str = "cargo install buddy-cli --root ~/.cargo";
 
     struct Device {
         dir: tempfile::TempDir,
@@ -386,7 +458,7 @@ mod with_programs {
             Self {
                 program: Program {
                     file,
-                    version: version("0.8.0"),
+                    version: Some(version("0.8.0")),
                 },
                 env: vec![("PATH".into(), dir.path().join("bin").into())],
                 dir,
@@ -395,12 +467,17 @@ mod with_programs {
 
         /// Puts a program there that does this, after it has written down its arguments.
         fn put(&self, name: &str, does: &str) {
+            self.put_into(&self.dir.path().join("bin"), name, name, does);
+        }
+
+        /// The same in this folder, with another name in what it writes down.
+        fn put_into(&self, folder: &Path, name: &str, known: &str, does: &str) {
             let asked = self.dir.path().join("asked");
             let script = format!(
-                "#!/bin/sh\necho \"{name} $*\" >> '{}'\n{does}\n",
+                "#!/bin/sh\necho \"{known} $*\" >> '{}'\n{does}\n",
                 asked.display()
             );
-            write_script(&self.dir.path().join("bin").join(name), &script);
+            write_script(&folder.join(name), &script);
         }
 
         /// What a script does that puts this version into the place of the old one.
@@ -419,15 +496,18 @@ mod with_programs {
             asked.lines().map(Into::into).collect()
         }
 
-        /// What the user hears, and the command to copy.
-        fn run_within(&self, patience: Duration, parts: &[Part]) -> (String, Option<String>) {
-            let wanted = Wanted {
+        fn wanted(&self) -> Wanted<'_> {
+            Wanted {
                 newest: version("0.9.0"),
                 program: Some(&self.program),
                 home: Some(self.dir.path()),
                 env: &self.env,
-            };
-            match run_within([patience; 2], parts, &wanted, |_| {}).answer::<()>() {
+            }
+        }
+
+        /// What the user hears, and the command to copy.
+        fn run_within(&self, patience: Duration, parts: &[Part]) -> (String, Option<String>) {
+            match run_within([patience; 2], parts, &self.wanted(), |_| {}).answer::<()>() {
                 Answer::Tell(text) | Answer::Note(text) => (text, None),
                 Answer::Ask {
                     text,
@@ -445,16 +525,12 @@ mod with_programs {
     #[test]
     fn cargo_and_claude_code_update_what_is_theirs() {
         let device = Device::new(false);
-        device.put("cargo", &device.renews("0.9.0"));
-        device.put("claude", "");
-        let wanted = Wanted {
-            newest: version("0.9.0"),
-            program: Some(&device.program),
-            home: Some(device.dir.path()),
-            env: &device.env,
-        };
+        // What they say is shown, so it has no colors.
+        let plain = "[ \"$CARGO_TERM_COLOR\" = never ] && [ \"$NO_COLOR\" = 1 ] || exit 1";
+        device.put("cargo", &format!("{plain}\n{}", device.renews("0.9.0")));
+        device.put("claude", "[ \"$NO_COLOR\" = 1 ]");
         let mut heard = Vec::new();
-        let report = run(BOTH, &wanted, |event| heard.push(event));
+        let report = run(BOTH, &device.wanted(), |event| heard.push(event));
         assert!(matches!(report.answer::<()>(), Answer::Tell(_)));
         assert_eq!(
             heard,
@@ -468,7 +544,10 @@ mod with_programs {
         assert_eq!(
             device.asked(),
             [
-                "cargo install buddy-cli --version 0.9.0 --locked",
+                &format!(
+                    "cargo install buddy-cli --version 0.9.0 --locked --root {}/.cargo",
+                    device.dir.path().display()
+                ),
                 "claude plugin marketplace update buddy",
                 "claude plugin update buddy@buddy --scope user",
             ]
@@ -476,18 +555,136 @@ mod with_programs {
     }
 
     #[test]
+    fn cargo_renews_the_program_of_the_pet_wherever_it_is_set_to_install() {
+        let mut device = Device::new(false);
+        let other = device.dir.path().join("other");
+        fs::create_dir_all(other.join("bin")).unwrap();
+        write_script(&other.join("bin/buddy"), &says("0.8.0"));
+        for name in ["CARGO_INSTALL_ROOT", "CARGO_HOME"] {
+            device.env.push((name.into(), other.clone().into()));
+        }
+        // It looks for the folder in the order of cargo.
+        let new = device.dir.path().join("new");
+        write_script(&new, &says("0.9.0"));
+        let does = format!(
+            "root=${{CARGO_INSTALL_ROOT:-$CARGO_HOME}}\n\
+             while [ $# -gt 0 ]; do [ \"$1\" != --root ] || root=$2; shift; done\n\
+             /bin/cp '{}' \"$root/bin/buddy\"",
+            new.display()
+        );
+        device.put("cargo", &does);
+        let (text, _) = device.run(&[Part::Program]);
+        assert_eq!(text, "The program buddy is 0.9.0 now");
+        let untouched = fs::read_to_string(other.join("bin/buddy")).unwrap();
+        assert_eq!(untouched, says("0.8.0"));
+    }
+
+    #[test]
     fn homebrew_looks_for_a_release_of_today() {
         let device = Device::new(true);
         let does = format!(
-            "[ \"$HOMEBREW_AUTO_UPDATE_SECS\" = 1 ] || exit 1\n{}",
+            "[ \"$HOMEBREW_AUTO_UPDATE_SECS\" = 1 ] && [ \"$NO_COLOR\" = 1 ] || exit 1\n{}",
             device.renews("0.9.1")
         );
         device.put("brew", &does);
-        // One that is newer still is fine too.
-        let (text, command) = device.run(&[Part::Program]);
-        assert!(text.starts_with("The program buddy is 0.9.0 now"), "{text}");
-        assert_eq!(command, None);
+        // One that is newer still is fine too, and is named as it is.
+        let answer = run(&[Part::Program], &device.wanted(), |_| {}).answer::<()>();
+        let now = "The program buddy is 0.9.1 now";
+        let expected = if cfg!(target_os = "linux") {
+            Answer::Note(format!(
+                "{now}. Run buddy connect again, because the hooks name the folder of the old one."
+            ))
+        } else {
+            Answer::Tell(now.into())
+        };
+        assert_eq!(answer, expected);
         assert_eq!(device.asked(), ["brew upgrade buddy"]);
+    }
+
+    #[test]
+    fn a_new_version_counts_however_the_command_has_ended() {
+        for (is_from_homebrew, name) in [(true, "brew"), (false, "cargo")] {
+            for ends in [
+                "echo 'Error: no room to tidy up' >&2; exit 1",
+                "exec /bin/sleep 20",
+            ] {
+                let device = Device::new(is_from_homebrew);
+                device.put(name, &format!("{}\n{ends}", device.renews("0.9.0")));
+                let mut heard = Vec::new();
+                let patience = [Duration::from_secs(3); 2];
+                let hear = |event| heard.push(event);
+                let report = run_within(patience, &[Part::Program], &device.wanted(), hear);
+                assert!(report.failed.is_empty(), "{name}: {report:?}");
+                // The stream begins anew with it.
+                assert_eq!(heard.last(), Some(&Event::Worked(Part::Program)));
+            }
+        }
+    }
+
+    #[test]
+    fn whoever_changes_things_step_by_step_does_not_end_with_the_pet() {
+        // Whether it leads its own process group, and nothing that it writes needs the pet. Otherwise it fails.
+        let is_apart = "[ $(/bin/ps -o pgid= -p $$) = $$ ] && [ ! -p /dev/fd/1 ] && [ ! -p /dev/fd/2 ] || exit 1";
+        let device = Device::new(true);
+        device.put("brew", &format!("{is_apart}\n{}", device.renews("0.9.0")));
+        device.put("claude", is_apart);
+        assert_eq!(device.run(BOTH).1, None);
+        // cargo does, and has changed nothing by then.
+        let device = Device::new(false);
+        device.put("cargo", &format!("{is_apart}\n{}", device.renews("0.9.0")));
+        assert!(device.run(&[Part::Program]).1.is_some());
+    }
+
+    #[test]
+    fn the_one_beside_the_program_has_installed_it() {
+        for (is_from_homebrew, name) in [(false, "cargo"), (true, "brew")] {
+            let mut device = Device::new(is_from_homebrew);
+            device.put(name, "exit 1");
+            let own = device.program.file.parent().unwrap();
+            let known = format!("own {name}");
+            device.put_into(own, name, &known, &device.renews("0.9.0"));
+            assert_eq!(device.run(&[Part::Program]).1, None);
+            assert!(device.asked()[0].starts_with(&known));
+
+            // One that cannot run is no help.
+            fs::write(own.join(name), "").unwrap();
+            fs::set_permissions(own.join(name), fs::Permissions::from_mode(0o644)).unwrap();
+            device.run(&[Part::Program]);
+            assert!(device.asked()[1].starts_with(name));
+
+            // A link to the program of cargo, such as one in a folder of the user's own.
+            if !is_from_homebrew {
+                device.put_into(own, name, &known, "");
+                let link = device.dir.path().join("link");
+                symlink(&device.program.file, &link).unwrap();
+                device.program.file = link;
+                assert_eq!(device.run(&[Part::Program]).1, None);
+                assert!(device.asked()[2].starts_with(&known));
+            }
+        }
+    }
+
+    #[test]
+    fn a_program_that_does_not_say_its_version_is_told_and_left_alone() {
+        let mut device = Device::new(false);
+        device.put("cargo", "");
+        device.put("claude", "");
+        device.program.version = None;
+        let (text, command) = device.run(BOTH);
+        assert!(text.starts_with(
+            "The program buddy was not updated. It did not say its version.\n\nThe mod is the newest now."
+        ), "{text}");
+        assert_eq!(command.as_deref(), Some(BY_HAND));
+        assert_eq!(device.asked().len(), 2);
+
+        // Nothing tells where one that is gone came from, so there is nothing to copy.
+        let wanted = Wanted {
+            program: None,
+            ..device.wanted()
+        };
+        let text = "The program buddy was not updated. It is not where it was.";
+        let answer = run(&[Part::Program], &wanted, |_| {}).answer::<()>();
+        assert_eq!(answer, Answer::Note(text.into()));
     }
 
     #[test]
@@ -500,15 +697,14 @@ mod with_programs {
         ), "{text}");
         assert_eq!(command.as_deref(), Some("brew upgrade buddy"));
         let file = device.program.file.display();
-        device.put("brew", &format!("/bin/rm '{file}'"));
+        device.put("brew", &format!("/bin/rm '{file}'; echo no room; exit 1"));
         let (text, _) = device.run(&[Part::Program]);
-        assert!(
-            text.contains(&format!("{file} does not run now.")),
-            "{text}"
-        );
+        let why = format!("Homebrew says: no room. {file} does not say its version now.");
+        assert!(text.contains(&why), "{text}");
         // By now it is no link of Homebrew any more, and nobody is asked.
-        let (text, _) = device.run(&[Part::Program]);
+        let (text, command) = device.run(&[Part::Program]);
         assert!(text.contains("It is not where it was."), "{text}");
+        assert_eq!(command.as_deref(), Some("brew upgrade buddy"));
         assert_eq!(device.asked().len(), 2);
     }
 
@@ -524,7 +720,7 @@ mod with_programs {
         assert!(text.starts_with(
             "The program buddy was not updated. cargo says: error: it requires rustc 2.0.\n\nThe mod is the newest now."
         ), "{text}");
-        assert_eq!(command.as_deref(), Some("cargo install buddy-cli"));
+        assert_eq!(command.as_deref(), Some(BY_HAND));
         assert_eq!(device.asked().len(), 3);
 
         // Without the refresh, the second step of the mod would find nothing and say that all is well.
@@ -546,7 +742,7 @@ mod with_programs {
             let why = format!("The program {name} was not found.");
             assert!(text.contains(&why), "{text}");
         }
-        let commands = format!("cargo install buddy-cli\n{MOD_COMMAND}");
+        let commands = format!("{BY_HAND}\n{MOD_COMMAND}");
         assert_eq!(command, Some(commands));
     }
 
