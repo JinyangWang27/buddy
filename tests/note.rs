@@ -1214,6 +1214,10 @@ fn the_sessions_to_take_a_note_for_are_listed_with_what_they_do() {
         without_id,
         did(9, "\u{1b}[2J\u{202e}", "finished", 1),
         did(10, &"x".repeat(40), "finished", 2),
+        did(11, "shop", "working", 30),
+        did(12, "shop", "needs_you", 13 * 60),
+        // Too long ago.
+        did(13, "shop", "finished", 3 * 24 * 60),
     ]);
     let names = json!([
         {"host": "claude", "session": session_id(2), "name": "login"},
@@ -1234,6 +1238,8 @@ fn the_sessions_to_take_a_note_for_are_listed_with_what_they_do() {
         entry(9, "?[2J?", "finished · 1m ago"),
         entry(10, &long, "finished · 2m ago"),
         entry(1, "web", "finished · 2h ago"),
+        entry(11, "shop", "idle for 30m"),
+        entry(12, "shop", "idle for 13h"),
     ];
     assert_eq!(listed(&setup), expected);
     assert_eq!(listed(&setup), expected);
@@ -1262,17 +1268,54 @@ fn two_sessions_that_read_alike_are_told_apart_by_their_ids() {
 
 #[test]
 fn a_long_list_of_sessions_keeps_the_first_twenty() {
-    let mut lines: Vec<String> = (1..=22)
-        .map(|i| did(i, "web", "finished", i as u64))
-        .collect();
-    lines.push(did(30, "web", "needs_you", 1));
-    let listed = listed(&logged(&lines));
-    let ids: Vec<&str> = listed
-        .iter()
-        .map(|one| one["id"].as_str().unwrap())
-        .collect();
-    let expected: Vec<String> = [30].into_iter().chain(1..=19).map(session_id).collect();
-    assert_eq!(ids, expected);
+    // Those that are idle come last, also if they were heard of after a bottle.
+    for (finished, idle) in [(22, 0), (17, 2)] {
+        let mut lines: Vec<String> = (1..=finished)
+            .map(|i| did(i, "web", "finished", 20 + i as u64))
+            .collect();
+        lines.extend((41..=44).map(|i| did(i, "web", "working", i as u64 - 30)));
+        lines.push(did(30, "web", "needs_you", 1));
+        let listed = listed(&logged(&lines));
+        let ids: Vec<&str> = listed
+            .iter()
+            .map(|one| one["id"].as_str().unwrap())
+            .collect();
+        let expected = [30].into_iter().chain(1..=19 - idle).chain(41..41 + idle);
+        let expected: Vec<String> = expected.map(session_id).collect();
+        assert_eq!(ids, expected);
+    }
+}
+
+/// The user has read the answer of a session, and thinks of something more for it.
+#[test]
+fn a_note_for_an_idle_session_comes_with_its_next_bottle() {
+    let setup = logged(&[
+        did(1, "web", "working", 130),
+        did(1, "web", "finished", 125),
+    ]);
+    let open = || {
+        let (code, out, errors) = setup.run(&["open"]);
+        assert_eq!((code, errors.as_str()), (0, ""));
+        serde_json::from_str::<Value>(&out).unwrap()
+    };
+    let state = || listed(&setup)[0]["state"].clone();
+    assert_eq!(state(), "finished · 2h ago");
+    assert_eq!(open()["type"], "opened");
+    assert_eq!(state(), "idle for 2h");
+
+    setup.notes(
+        &["--session", SESSION, "check the lock file too"],
+        "Noted in Buddy.md. It comes back with the next bottle of web.",
+    );
+    assert_eq!(open()["type"], "nothing");
+    setup.event("again", &json!({"kind": "working"}), now());
+    assert_eq!(state(), "working");
+    // Surely after the note, for which the same millisecond would be too early.
+    setup.event("bottle", &json!({"kind": "finished"}), now() + 1000);
+    assert_eq!(state(), "finished · just now");
+    let opened = open();
+    assert_eq!(opened["type"], "opened");
+    assert_eq!(opened["notes"], json!(["check the lock file too"]));
 }
 
 /// A session can move to another folder after its bottle, for example with the event of its end.

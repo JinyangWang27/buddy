@@ -2,9 +2,9 @@
 //!
 //! Everything here is deterministic. Time and identifiers come from the caller.
 
-mod active;
 mod line_fields;
 mod notes;
+mod sessions;
 pub mod tokens;
 
 use std::cmp::Ordering;
@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use crate::base::text::{ago, clean};
 use crate::base::time::MINUTE;
 
-pub use active::Active;
 pub use notes::{MOST_NOTES, Notes, SessionNote, keep};
+pub use sessions::SessionNow;
 
 pub const SCHEMA: u32 = 1;
 
