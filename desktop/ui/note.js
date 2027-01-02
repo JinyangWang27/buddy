@@ -42,11 +42,11 @@ async function ask() {
   update();
 }
 
-/** Shows the last answer, but not while the user is in the list, where it may be open. What was chosen stays chosen. If it
- * is gone, it says so, and if nobody knows, it stands there without what it does. The first entry, for no session, is
- * always there. */
+/** Shows the last answer, but not while the user is in the list, where it may be open and what they point at would move.
+ * One without a session has nothing that could. What was chosen stays chosen. If it is gone, it says so, and if nobody
+ * knows, it stands there without what it does. The first entry, for no session, is always there. */
 function update() {
-  if (answer === undefined || document.activeElement === list) {
+  if (answer === undefined || (document.activeElement === list && sessions.length > 0)) {
     return;
   }
   const chosen = sessions.find((session) => session.id === list.value);

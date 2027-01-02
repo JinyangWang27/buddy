@@ -410,6 +410,16 @@ test("a list that comes while the user is in the old one waits until they have l
   assert.equal(page.list.value, login.id);
 });
 
+test("the first sessions come into the list also while the user is in it", async () => {
+  const list = later();
+  const page = await openWith([list.promise]);
+  page.list.focus();
+  assert.deepEqual(page.list.shown, [GENERAL]);
+  list.resolve([login]);
+  await settled();
+  assert.deepEqual([page.list.shown, page.list.chosen], [[GENERAL, "web · login — working for 5m"], GENERAL]);
+});
+
 test("Enter in the list saves nothing, and its other keys stay with it", async () => {
   const page = await openWith([[login]]);
   page.field.value = "a";
