@@ -1,14 +1,15 @@
 //! The commands `buddy note`, which adds a note to a Markdown file, and `buddy notes`, which says and sets where that is,
-//! and for which sessions one can be taken.
+//! and for which folders and sessions one can be taken.
 //! With `--session`, a note is also kept for that session, so that it comes back with its bottles. Nothing here writes
 //! an event or asks for a sync.
 
 mod entry;
+mod folders;
 mod sessions;
 
 use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind, IsTerminal, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::Args;
 
@@ -26,17 +27,21 @@ const LONGEST: usize = 8192;
 /// A session of which neither the folder nor the name is known.
 const NAMELESS: &str = "this session";
 
-/// Adds one note, and keeps it for the Claude Code session with this ID if there is one. `words` are those of the
-/// command line.
-pub fn take(words: &[OsString], session: Option<&str>) -> io::Result<()> {
+/// Adds one note. It can be for a folder, or for the Claude Code session with this ID, and is kept for that. `words` are
+/// those of the command line.
+pub fn take(words: &[OsString], session: Option<&str>, folder: Option<&Path>) -> io::Result<()> {
     let text = entry::plain(&given(words)?);
     if text.is_empty() {
         return Err(nothing());
     }
     let store = Store::open().map_err(|e| not_noted(&e, &text))?;
+    let folder = folder.map(|folder| folders::called(&store, folder));
+    let folder = folder.transpose().map_err(|e| not_noted(&e, &text))?;
     let place = session.and_then(|session| place(&store, session));
     let now = time::now();
-    let file = write(&store, &text, place.as_deref(), now).map_err(|e| not_noted(&e, &text))?;
+    let origin = (folder.as_ref().map(|folder| format!("for {folder}")))
+        .or_else(|| place.as_ref().map(|place| format!("from {place}")));
+    let file = write(&store, &text, origin.as_deref(), now).map_err(|e| not_noted(&e, &text))?;
     let kept = session.map(|session| {
         let note = SessionNote::new(Agent::WITH_MOD.name(), session, now, &text);
         store.keep_session_note(note, now)
@@ -52,7 +57,9 @@ pub fn take(words: &[OsString], session: Option<&str>) -> io::Result<()> {
             let _ = writeln!(io::stderr(), "buddy note: {why}: {e}");
             String::new()
         }
-        None => String::new(),
+        None => folder.map_or_else(String::new, |folder| {
+            format!(" It is for the folder {folder}.")
+        }),
     };
     say(&format!("Noted in {file}.{end}"))
 }
@@ -119,10 +126,10 @@ fn given(words: &[OsString]) -> io::Result<String> {
 }
 
 /// Adds the text to the file and returns the name of that.
-fn write(store: &Store, text: &str, place: Option<&str>, now: u64) -> io::Result<String> {
+fn write(store: &Store, text: &str, origin: Option<&str>, now: u64) -> io::Result<String> {
     let choice = store.notes_choice().map_err(choose_again)?;
     let now = moment(now);
-    store.add_note(&choice, |end| entry::entry(text, place, now, end))?;
+    store.add_note(&choice, |end| entry::entry(text, origin, now, end))?;
     Ok(clean(choice.file_name()))
 }
 
@@ -159,20 +166,36 @@ pub struct Request {
     /// Forget the folder and the name, as before the first choice.
     #[arg(long, conflicts_with_all = ["folder", "file"])]
     reset: bool,
-    /// Print the Claude Code sessions of this device that a note can be taken for, as JSON for other programs.
-    #[arg(long, conflicts_with_all = ["folder", "file", "reset"])]
+    /// Add a folder to the list of those that a note can be for, as with `buddy note --for`. It changes nothing about
+    /// where notes go, as `--folder` does. The desktop pet shows the list with the sessions in each folder.
+    #[arg(long, value_name = "PATH", conflicts_with_all = ["folder", "file", "reset"])]
+    add_folder: Option<PathBuf>,
+    /// Take a folder out of that list again. No note and no file is deleted.
+    #[arg(long, value_name = "PATH", conflicts_with_all = ["folder", "file", "reset", "add_folder"])]
+    remove_folder: Option<PathBuf>,
+    /// Print the folders in that list and the Claude Code sessions of this device that a note can be taken for, as JSON
+    /// for other programs.
+    #[arg(long, conflicts_with_all = ["folder", "file", "reset", "add_folder", "remove_folder"])]
     sessions: bool,
 }
 
-/// Says where notes go, after it has set that if the user wants another place, or for which sessions one can be taken.
+/// Says where notes go, after it has set that if the user wants another place, or for what one can be taken.
 pub fn settle(request: Request) -> io::Result<()> {
     let store = Store::open()?;
     let Request {
         folder,
         file,
         reset,
+        add_folder,
+        remove_folder,
         sessions,
     } = request;
+    if let Some(folder) = add_folder {
+        return folders::add(&store, &folder);
+    }
+    if let Some(folder) = remove_folder {
+        return folders::remove(&store, &folder);
+    }
     if sessions {
         return sessions::tell(&store);
     }

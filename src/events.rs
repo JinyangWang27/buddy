@@ -2,6 +2,7 @@
 //!
 //! Everything here is deterministic. Time and identifiers come from the caller.
 
+mod folders;
 mod line_fields;
 mod notes;
 mod sessions;
@@ -15,6 +16,10 @@ use serde::{Deserialize, Serialize};
 use crate::base::text::{ago, clean};
 use crate::base::time::MINUTE;
 
+pub use folders::{
+    Added, MOST_FOLDERS, NoteFolder, SessionFolder, add_folder, called_folders, folder_of,
+    remove_folder,
+};
 pub use notes::{MOST_NOTES, Notes, SessionNote, keep};
 pub use sessions::SessionNow;
 

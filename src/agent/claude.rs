@@ -1,13 +1,14 @@
 //! Claude Code.
 
 use std::env;
+use std::path::Path;
 
 use serde::Deserialize;
 
 use super::document::Format;
 use super::entries::{Change, Entry, Layout, NotEvents};
 use super::like_claude::Payload;
-use super::{Adapter, PaneOf, Report, Settings, entry, only_removes};
+use super::{Adapter, PaneOf, Report, Settings, Start, entry, only_removes};
 
 pub const ADAPTER: Adapter = Adapter {
     name: "claude",
@@ -50,6 +51,17 @@ pub const ADAPTER: Adapter = Adapter {
 /// A session of Claude Code that such a hook starts inherits it, so a payload has to look like Copilot's too.
 const OF_COPILOT: &str = "COPILOT_HOOK_DEPTH";
 
+/// Claude Code sets it for its hooks: the directory the session started in. `cwd` follows the session instead.
+const PROJECT: &str = "CLAUDE_PROJECT_DIR";
+
+fn start(working: Option<&str>) -> Option<Start> {
+    let start = |folder: String, is_certain| Start { folder, is_certain };
+    let project = env::var(PROJECT).ok();
+    let project = project.filter(|folder| Path::new(folder).is_absolute());
+    let project = project.map(|folder| start(folder, true));
+    project.or_else(|| working.map(|folder| start(folder.into(), false)))
+}
+
 /// Read apart from the rest, and only from a prompt. Anybody may give a session its title, also a script that cuts it in
 /// the middle of a character, and one that cannot be read must not cost the event.
 #[derive(Deserialize)]
@@ -84,6 +96,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
     Ok(payload.report().map(|report| Report {
         // Of the events Buddy asks for, only this one has the title. Without one, the session has no name.
         title: of_prompt.then(|| title(input)).flatten(),
+        start: start(report.folder.as_deref()),
         ..report
     }))
 }

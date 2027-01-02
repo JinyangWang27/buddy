@@ -29,6 +29,9 @@ const TERMINALS: [&str; 8] = [
     "_HERMES_GATEWAY",
 ];
 
+/// Claude Code tells its hooks with it where the session was started.
+const PROJECT: &str = "CLAUDE_PROJECT_DIR";
+
 /// Runs one hook and checks what must hold for every input. Returns its stderr.
 fn hook(home: &Path, args: &[&str], input: &[u8]) -> String {
     hook_in(&[], home, args, input)
@@ -44,6 +47,8 @@ fn start_in(terminal: &[(&str, &str)], home: &Path, args: &[&str], input: &[u8])
     for name in TERMINALS {
         command.env_remove(name);
     }
+    // That of a session that runs the tests.
+    command.env_remove(PROJECT);
     let mut child = command
         .envs(terminal.iter().copied())
         .arg("hook")
@@ -277,9 +282,9 @@ fn events_carry_the_name_the_user_chose_from_then_on() {
     assert_eq!(labels(&home), expected);
     // What was written before stays as it is.
     assert!(log(&home).starts_with(&before));
-    // The ID, the name, the logs and the pane record of Codex, both with their locks, without
-    // leftovers. The name is not among the logs.
-    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 6);
+    // The ID, the name, the logs, the folder of the session and the pane record of Codex, the last three with their locks,
+    // without leftovers. The name is not among the logs.
+    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 8);
     assert_eq!(fs::read_dir(home.path().join("events")).unwrap().count(), 1);
 }
 
@@ -1439,4 +1444,125 @@ fn a_title_that_cannot_be_read_costs_no_event_and_leaves_the_name_alone() {
     }
     send(&home, "s1", "Stop", json!({}));
     assert!(shown(&home, &["watch"]).starts_with("claude · buddy · login · "));
+}
+
+const FOLDERS: &str = "session-folders.json";
+
+/// Absolute on every system.
+fn full(path: &str) -> String {
+    let root = if cfg!(windows) { "C:/" } else { "/" };
+    format!("{root}{path}")
+}
+
+fn in_folder(session: &str, event: &str, cwd: &str) -> Vec<u8> {
+    let payload = json!({"session_id": session, "hook_event_name": event, "cwd": full(cwd)});
+    payload.to_string().into_bytes()
+}
+
+/// The sessions on record with their folders.
+fn started(home: &TempDir) -> Vec<(String, String)> {
+    let folders = fs::read(home.path().join(FOLDERS)).unwrap();
+    let folders: Vec<Value> = serde_json::from_slice(&folders).unwrap();
+    let text = |entry: &Value, field: &str| entry[field].as_str().unwrap().to_string();
+    let one = |entry: &Value| {
+        assert_eq!(entry["host"], "claude");
+        (text(entry, "session"), text(entry, "folder"))
+    };
+    folders.iter().map(one).collect()
+}
+
+#[test]
+fn the_folder_a_session_was_started_in_stays_on_this_device() {
+    let home = tempdir().unwrap();
+    let run = |session: &str, event: &str, cwd: &str, project: Option<&str>| {
+        let project = project.map(full);
+        let variables: Vec<_> = project.iter().map(|p| (PROJECT, &**p)).collect();
+        let input = in_folder(session, event, cwd);
+        assert_eq!(hook_in(&variables, home.path(), &["claude"], &input), "");
+    };
+    let pair = |session: &str, folder: &str| (session.to_string(), full(folder));
+    // It has moved already when it is first heard of.
+    let (shop, deep) = ("secret-client/shop", "secret-client/shop/src/deep");
+    run("s1", "UserPromptSubmit", deep, Some(shop));
+    assert_eq!(started(&home), [pair("s1", shop)]);
+    // Nobody tells where this one was started, so its first event counts, and no later one.
+    run("s2", "UserPromptSubmit", shop, None);
+    run("s2", "Stop", deep, None);
+    let both = [pair("s1", shop), pair("s2", shop)];
+    assert_eq!(started(&home), both);
+    let file = home.path().join(FOLDERS);
+    let changed = || fs::metadata(&file).unwrap().modified().unwrap();
+    let before = changed();
+    run("s1", "Stop", deep, Some(shop));
+    // The end of a session has no time for it, and needs none.
+    run("s3", "SessionEnd", shop, Some(shop));
+    assert_eq!((started(&home), changed()), (both.into(), before));
+    // It was resumed somewhere else.
+    run("s1", "UserPromptSubmit", "other", Some("other"));
+    assert_eq!(started(&home), [pair("s2", shop), pair("s1", "other")]);
+
+    // The events only have the last part of where the session was.
+    let logs = logs(&home);
+    for private in ["secret-client", "shop/", FOLDERS, PROJECT] {
+        assert!(!logs.contains(private), "{private}");
+    }
+    assert!(logs.contains("\"deep\"") && logs.contains("\"shop\""));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+}
+
+#[test]
+fn a_variable_that_names_no_full_path_is_not_taken_for_the_folder() {
+    for strange in ["", "web", "./web"] {
+        let home = tempdir().unwrap();
+        let input = in_folder("s1", "UserPromptSubmit", "web");
+        let errors = hook_in(&[(PROJECT, strange)], home.path(), &["claude"], &input);
+        assert_eq!(errors, "");
+        assert_eq!(started(&home), [("s1".into(), full("web"))], "{strange:?}");
+    }
+}
+
+#[test]
+fn only_claude_code_has_its_folder_kept() {
+    let home = tempdir().unwrap();
+    for host in ["codex", "copilot", "qwen", "codebuddy"] {
+        let input = in_folder("s1", "UserPromptSubmit", "web");
+        hook_in(&[(PROJECT, &full("web"))], home.path(), &[host], &input);
+    }
+    assert!(!logs(&home).is_empty());
+    assert!(!home.path().join(FOLDERS).exists());
+}
+
+#[test]
+fn a_folder_that_cannot_be_recorded_costs_neither_the_event_nor_the_pane() {
+    let prompt = |home: &TempDir| {
+        let start = Instant::now();
+        let input = in_folder("s1", "UserPromptSubmit", "secret-client/web");
+        let errors = hook_in(&REX, home.path(), &["claude"], &input);
+        // Claude Code stops a hook after five seconds.
+        assert!(start.elapsed() < Duration::from_secs(5));
+        assert_eq!(kinds(home), ["working"]);
+        let panes = fs::read_to_string(home.path().join("panes.json")).unwrap();
+        assert!(panes.contains("\"s1\""), "{panes}");
+        assert!(!errors.contains("secret-client"), "{errors}");
+        errors
+    };
+    let home = tempdir().unwrap();
+    let lock = File::create(home.path().join("session-folders.lock")).unwrap();
+    lock.lock().unwrap();
+    assert_eq!(prompt(&home), "buddy hook: session-folders.lock is busy\n");
+
+    let home = tempdir().unwrap();
+    fs::create_dir(home.path().join(FOLDERS)).unwrap();
+    assert!(prompt(&home).starts_with("buddy hook: "));
+
+    // One that is damaged is written anew.
+    let home = tempdir().unwrap();
+    fs::write(home.path().join(FOLDERS), "[{").unwrap();
+    assert_eq!(prompt(&home), "");
+    assert_eq!(started(&home), [("s1".into(), full("secret-client/web"))]);
 }

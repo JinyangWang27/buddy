@@ -90,6 +90,7 @@ fn read(input: &[u8]) -> serde_json::Result<Option<Report>> {
         kind,
         folder: payload.cwd,
         title: None,
+        start: None,
         is_tool_call,
         is_about_plan,
         // The parent can be a subagent too, and nothing says of whom.

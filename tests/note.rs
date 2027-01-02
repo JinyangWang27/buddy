@@ -1166,10 +1166,14 @@ fn listed(setup: &Setup) -> Vec<Value> {
 }
 
 fn sessions(answer: &str) -> Vec<Value> {
+    parsed(answer)["sessions"].as_array().unwrap().clone()
+}
+
+fn parsed(answer: &str) -> Value {
     assert_eq!(answer.lines().count(), 1, "{answer}");
     let answer: Value = serde_json::from_str(answer).unwrap();
     assert_eq!(answer["v"], 1);
-    answer["sessions"].as_array().unwrap().clone()
+    answer
 }
 
 fn session_id(number: usize) -> String {
@@ -1401,8 +1405,368 @@ fn a_list_of_sessions_needs_nothing_and_says_what_it_misses() {
         &["--reset"][..],
         &["--file", "Chat.md"],
         &["--folder", "vault"],
+        &["--add-folder", "vault"],
+        &["--remove-folder", "vault"],
     ] {
         let (code, out, _) = setup.run(&[&["notes", "--sessions"], option].concat());
         assert_eq!((code, out.as_str()), (2, ""), "{option:?}");
+    }
+}
+
+/// The folders in the answer of `buddy notes --sessions`, each with its text.
+fn folders(setup: &Setup) -> Vec<(String, String)> {
+    let (code, out, errors) = setup.run(&["notes", "--sessions"]);
+    assert_eq!((code, errors.as_str()), (0, ""));
+    let answer = parsed(&out);
+    let text = |one: &Value, field: &str| one[field].as_str().unwrap().to_string();
+    let folders = answer["folders"].as_array().unwrap().iter();
+    folders
+        .map(|one| (text(one, "path"), text(one, "text")))
+        .collect()
+}
+
+/// Makes a folder below that of the setup. Returns its path as the program knows it.
+fn folder(setup: &Setup, name: &str) -> String {
+    let path = setup.path(name);
+    fs::create_dir_all(&path).unwrap();
+    path.to_str().unwrap().into()
+}
+
+fn change(setup: &Setup, option: &str, path: &str) -> (i32, String, String) {
+    setup.run(&["notes", &format!("{option}={path}")])
+}
+
+/// Writes down where these sessions were started, as hooks do.
+fn start(setup: &Setup, folders: &[(usize, &str)]) {
+    let entry = |(number, folder): &(usize, &str)| json!({"host": "claude", "session": session_id(*number), "folder": folder});
+    let entries: Vec<Value> = folders.iter().map(entry).collect();
+    let file = setup.path("home/session-folders.json");
+    fs::write(file, json!(entries).to_string()).unwrap();
+}
+
+/// The folder of each session in the list.
+fn placed(setup: &Setup) -> Vec<Option<String>> {
+    let folder = |one: Value| Some(one.get("folder")?.as_str().unwrap().into());
+    listed(setup).into_iter().map(folder).collect()
+}
+
+#[test]
+fn folders_are_added_and_removed_and_each_change_says_what_it_did() {
+    let setup = Setup::new();
+    assert_eq!(folders(&setup), []);
+    let (web, docs) = (folder(&setup, "web"), folder(&setup, "docs"));
+    for path in [&web, &docs] {
+        let answer =
+            format!("Notes can be for {path:?} from now on. They still go to the same file.");
+        assert_eq!(change(&setup, "--add-folder", path), said(&answer));
+    }
+    let both = [(docs.clone(), "docs".into()), (web.clone(), "web".into())];
+    assert_eq!(folders(&setup), both);
+
+    let before = contents(&setup.path("home"));
+    let known = said(&format!("Notes can be for {web:?} already."));
+    for same in [&web, &format!("{web}/"), "web", "./docs/../web"] {
+        assert_eq!(change(&setup, "--add-folder", same), known, "{same}");
+    }
+    assert_eq!(contents(&setup.path("home")), before);
+    // Where notes go is something else.
+    assert!(!setup.path("home/notes.json").exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let file = fs::metadata(setup.path("home/note-folders.json")).unwrap();
+        assert_eq!(file.permissions().mode() & 0o777, 0o600);
+    }
+
+    let gone = |path: &str| {
+        said(&format!(
+            "{path:?} is no longer in the list. No note and no file was deleted."
+        ))
+    };
+    // One that is gone from the disk, and then one that is not in the list.
+    fs::remove_dir(&web).unwrap();
+    assert_eq!(folders(&setup), both);
+    assert_eq!(change(&setup, "--remove-folder", &web), gone(&web));
+    let before = contents(&setup.path("home"));
+    let missing = said(&format!("{web:?} is not in the list."));
+    assert_eq!(change(&setup, "--remove-folder", &web), missing);
+    assert_eq!(contents(&setup.path("home")), before);
+    assert_eq!(change(&setup, "--remove-folder", "docs/"), gone(&docs));
+    assert_eq!(folders(&setup), []);
+    assert!(setup.path("docs").is_dir());
+}
+
+#[test]
+fn a_folder_that_cannot_be_used_does_not_come_into_the_list() {
+    let setup = Setup::new();
+    fs::write(setup.path("file"), "").unwrap();
+    let refuses = |path: &str, why: &str| {
+        let expected = format!("buddy notes: {why}. The list stays as it is");
+        assert_eq!(change(&setup, "--add-folder", path), failed(&expected));
+    };
+    refuses("nowhere", "the folder \"nowhere\" is not there");
+    refuses("file", "the folder \"file\" is no folder");
+    assert!(!setup.path("home").exists());
+
+    for i in 0..20 {
+        let path = folder(&setup, &format!("f{i}"));
+        assert_eq!(change(&setup, "--add-folder", &path).0, 0);
+    }
+    refuses("vault", "there are 20 folders in the list, and no more fit");
+    assert_eq!(change(&setup, "--add-folder", "f3").0, 0);
+    assert_eq!(folders(&setup).len(), 20);
+
+    for other in [
+        &["--folder", "f1"][..],
+        &["--file=a.md"],
+        &["--reset"],
+        &["--remove-folder=f1"],
+    ] {
+        let (code, out, _) = setup.run(&[&["notes", "--add-folder=f1"], other].concat());
+        assert_eq!((code, out.as_str()), (2, ""), "{other:?}");
+    }
+}
+
+/// The file system of a Mac refuses such a name.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_folder_with_a_name_that_is_no_text_does_not_come_into_the_list() {
+    use std::os::unix::ffi::OsStrExt;
+    let setup = Setup::new();
+    let name = OsStr::from_bytes(b"w\xffb");
+    fs::create_dir(setup.dir.path().join(name)).unwrap();
+    let notes = |option: &str| setup.run(&["notes".as_ref(), option.as_ref(), name]);
+    let why = r#"the folder "w\xFFb" has a path that is not valid UTF-8"#;
+    let expected = failed(&format!("buddy notes: {why}. The list stays as it is"));
+    assert_eq!(notes("--add-folder"), expected);
+    let missing = said(r#""w\xFFb" is not in the list."#);
+    assert_eq!(notes("--remove-folder"), missing);
+    let expected = failed(&format!(
+        "buddy note: {why}. Nothing was noted. The text was:\na"
+    ));
+    let note = setup.run(&["note".as_ref(), "--for".as_ref(), name, "a".as_ref()]);
+    assert_eq!(note, expected);
+}
+
+#[test]
+fn a_list_of_folders_that_cannot_be_read_is_told_and_stays() {
+    let setup = logged(&[did(1, "web", "needs_you", 3)]);
+    let web = folder(&setup, "web");
+    let file = setup.path("home/note-folders.json");
+    let damaged = "it is damaged, or a newer version of Buddy wrote it";
+    let long = " ".repeat(256 * 1024 + 1);
+    let newer = json!([{"path": web, "more": 1}]).to_string();
+    for (content, why) in [
+        ("[{", damaged),
+        ("{}", damaged),
+        (r#"[{"path":"relative"}]"#, damaged),
+        (&newer, damaged),
+        (&long, "it is longer than 262144 bytes"),
+    ] {
+        fs::write(&file, content).unwrap();
+        let why = format!("buddy notes: note-folders.json not used: {why}");
+        for option in ["--add-folder", "--remove-folder"] {
+            let expected = failed(&format!("{why}. The list stays as it is"));
+            assert_eq!(change(&setup, option, &web), expected);
+        }
+        // The sessions are there all the same, and nothing says that there are no folders.
+        let (code, out, errors) = setup.run(&["notes", "--sessions"]);
+        assert_eq!((code, errors), (0, format!("{why}\n")));
+        let answer = parsed(&out);
+        assert_eq!(answer["sessions"].as_array().unwrap().len(), 1);
+        assert!(answer.get("folders").is_none());
+        assert_eq!(fs::read_to_string(&file).unwrap(), content);
+    }
+    let answer = "Noted in Buddy.md. It is for the folder web.";
+    setup.notes(&["--for=web", "a"], answer);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_place_of_the_list_of_folders_is_neither_followed_nor_replaced() {
+    use std::os::unix::fs::symlink;
+    let setup = Setup::new();
+    let web = folder(&setup, "web");
+    let (mine, list) = (setup.path("mine"), setup.path("home/note-folders.json"));
+    let content = json!([{"path": web}]).to_string();
+    fs::write(&mine, &content).unwrap();
+    fs::create_dir(setup.path("home")).unwrap();
+    symlink(&mine, &list).unwrap();
+    let why = "note-folders.json not used: it is a link or no file";
+    let expected = failed(&format!("buddy notes: {why}. The list stays as it is"));
+    for option in ["--remove-folder", "--add-folder"] {
+        assert_eq!(change(&setup, option, &web), expected);
+    }
+    assert!(fs::symlink_metadata(&list).unwrap().is_symlink());
+    assert_eq!(fs::read_to_string(&mine).unwrap(), content);
+}
+
+#[test]
+fn folders_that_are_added_at_once_are_all_there() {
+    let setup = Setup::new();
+    let paths: Vec<String> = (0..8).map(|i| folder(&setup, &format!("f{i}"))).collect();
+    thread::scope(|scope| {
+        for path in &paths {
+            let setup = &setup;
+            scope.spawn(move || assert_eq!(change(setup, "--add-folder", path).0, 0));
+        }
+    });
+    let listed: Vec<String> = folders(&setup).into_iter().map(|(path, _)| path).collect();
+    assert_eq!(listed, paths);
+
+    let lock = fs::File::open(setup.path("home/note-folders.lock")).unwrap();
+    lock.lock().unwrap();
+    let why = "note-folders.lock not used: another `buddy notes` holds it";
+    let expected = failed(&format!("buddy notes: {why}. The list stays as it is"));
+    assert_eq!(change(&setup, "--remove-folder", "f1"), expected);
+}
+
+#[test]
+fn each_session_is_in_the_deepest_folder_around_the_one_it_was_started_in() {
+    // The events name the folder in which the session is now, which says nothing.
+    let waits = |number: usize| did(number, "web", "needs_you", 30 - number as u64);
+    let setup = logged(&(1..=6).map(waits).collect::<Vec<_>>());
+    let app = folder(&setup, "code/web/app");
+    let (web, other) = (folder(&setup, "code/web"), folder(&setup, "code/web-old"));
+    // The third is gone by now, and nothing is known of the last one.
+    let (gone, slash) = (format!("{web}/gone/deep"), format!("{web}/"));
+    start(
+        &setup,
+        &[(1, &web), (2, &app), (3, &gone), (4, &other), (5, &slash)],
+    );
+    // Another agent has a session with the same ID.
+    let file = setup.path("home/session-folders.json");
+    let codex = json!({"host": "codex", "session": session_id(6), "folder": web});
+    let started = fs::read_to_string(&file).unwrap();
+    fs::write(&file, started.replacen('[', &format!("[{codex},"), 1)).unwrap();
+
+    let none = vec![None; 6];
+    let all = |second: &str| {
+        let web = Some(web.clone());
+        vec![
+            web.clone(),
+            Some(second.into()),
+            web.clone(),
+            None,
+            web,
+            None,
+        ]
+    };
+    assert_eq!(placed(&setup), none);
+    change(&setup, "--add-folder", &web);
+    assert_eq!(placed(&setup), all(&web));
+    change(&setup, "--add-folder", &app);
+    assert_eq!(placed(&setup), all(&app));
+    change(&setup, "--remove-folder", &app);
+    assert_eq!(placed(&setup), all(&web));
+    change(&setup, "--remove-folder", &web);
+    assert_eq!(placed(&setup), none);
+
+    change(&setup, "--add-folder", &web);
+    // Without the record, they are all there without a folder.
+    fs::write(&file, "no list").unwrap();
+    assert_eq!(placed(&setup), none);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_and_what_it_leads_to_are_one_folder() {
+    use std::os::unix::fs::symlink;
+    let setup = logged(&[did(1, "web", "needs_you", 3)]);
+    let real = folder(&setup, "disk/web");
+    symlink(setup.path("disk"), setup.path("link")).unwrap();
+    let link = setup.path("link/web").to_str().unwrap().to_string();
+    start(&setup, &[(1, &format!("{real}/src"))]);
+    assert_eq!(change(&setup, "--add-folder", &link).0, 0);
+    // The path stays as the user gave it.
+    assert_eq!(folders(&setup), [(link.clone(), "web".into())]);
+    assert_eq!(placed(&setup), [Some(link.clone())]);
+    let known = said(&format!("Notes can be for {link:?} already."));
+    assert_eq!(change(&setup, "--add-folder", &real), known);
+    assert_eq!(change(&setup, "--remove-folder", &real).0, 0);
+    assert_eq!(folders(&setup), []);
+}
+
+/// As on most Macs.
+#[cfg(target_os = "macos")]
+#[test]
+fn another_case_is_the_same_folder_where_the_disk_says_so() {
+    let setup = logged(&[did(1, "web", "needs_you", 3)]);
+    let web = folder(&setup, "Web");
+    let other = setup.path("wEB").to_str().unwrap().to_string();
+    if !Path::new(&other).exists() {
+        return;
+    }
+    start(&setup, &[(1, &format!("{other}/src"))]);
+    change(&setup, "--add-folder", &web);
+    assert_eq!(placed(&setup), [Some(web.clone())]);
+    let known = said(&format!("Notes can be for {web:?} already."));
+    assert_eq!(change(&setup, "--add-folder", &other), known);
+}
+
+#[test]
+fn a_note_for_a_folder_names_it_and_is_kept_for_no_session() {
+    let setup = logged(&[did(1, "web", "finished", 3)]);
+    let (work, own) = (folder(&setup, "work/web"), folder(&setup, "own/web"));
+    start(&setup, &[(1, &work)]);
+    let logs = contents(&setup.path("home/events"));
+    let ends = |end: &str| {
+        let file = read(&setup.path("home/notes/Buddy.md"));
+        assert!(file.ends_with(end), "{file}");
+    };
+    // It does not have to be in the list.
+    let answer = "Noted in Buddy.md. It is for the folder web.";
+    setup.notes(&["--for", "work/web", "a"], answer);
+    ends("a\n  for web\n");
+    change(&setup, "--add-folder", &work);
+    change(&setup, "--add-folder", &own);
+    let name = Path::new("work").join("web").display().to_string();
+    let answer = format!("Noted in Buddy.md. It is for the folder {name}.");
+    let option = format!("--for={work}");
+    setup.notes(&[&option, "b"], &answer);
+    ends(&format!("b\n  for {name}\n"));
+    // One in the list may be on a disk that is away.
+    fs::remove_dir_all(&work).unwrap();
+    setup.notes(&[&option, "c"], &answer);
+    assert_eq!(contents(&setup.path("home/events")), logs);
+    assert!(!setup.path("home/session-notes.json").exists());
+
+    let before = contents(setup.dir.path());
+    for (path, why) in [("wbe", "is not there"), ("home/device-id", "is no folder")] {
+        let why = format!("the folder {path:?} {why}. Nothing was noted. The text was:\nd");
+        let expected = failed(&format!("buddy note: {why}"));
+        assert_eq!(setup.run(&["note", "--for", path, "d"]), expected);
+    }
+    for more in [
+        &["--session", SESSION][..],
+        &["--done"],
+        &["--session", SESSION, "--done"],
+    ] {
+        let (code, out, _) = setup.run(&[&["note", "--for", &own], more].concat());
+        assert_eq!((code, out.as_str()), (2, ""), "{more:?}");
+    }
+    assert_eq!(contents(setup.dir.path()), before);
+}
+
+/// The name cannot control a terminal, and the path is known all the same.
+#[cfg(unix)]
+#[test]
+fn a_folder_with_a_strange_name_is_shown_clean_and_known_by_its_path() {
+    let setup = Setup::new();
+    for (name, text) in [
+        ("-x y", "-x y"),
+        ("w\u{1b}[2J\nb", "w?[2J?b"),
+        ("$(id) \"'", "$(id) \"'"),
+        ("\u{202e}日本", "?日本"),
+    ] {
+        let path = folder(&setup, name);
+        assert_eq!(change(&setup, "--add-folder", &path).0, 0);
+        assert_eq!(folders(&setup), [(path.clone(), text.into())]);
+        let answer = format!("Noted in Buddy.md. It is for the folder {text}.");
+        setup.notes(&[&format!("--for={path}"), "a"], &answer);
+        let (code, out, _) = change(&setup, "--remove-folder", &path);
+        assert_eq!((code, out.lines().count()), (0, 1), "{out}");
+        assert!(!out.contains(['\u{1b}', '\u{202e}']), "{out:?}");
+        assert_eq!(folders(&setup), []);
     }
 }

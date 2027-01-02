@@ -1,7 +1,8 @@
 //! What Buddy records when an agent reports something, and in what order.
 //!
-//! The order is: that a plan waits, the event, the request for a sync, the name of the session, and its pane. The event
-//! comes before everything that may take time, but for the plan. Nothing about the name costs the event or the pane.
+//! The order is: that a plan waits, the event, the request for a sync, the name of the session, its folder, and its pane.
+//! The event comes before everything that may take time, but for the plan. Nothing about the name or the folder costs the
+//! event or the pane.
 
 use std::error::Error;
 use std::io;
@@ -21,7 +22,7 @@ use super::{Adapter, PaneOf, Report};
 /// that a plan waits. Except for the plan, the event is written by then. Hooks that run at once queue up, and each
 /// needs a few milliseconds, or some ten on a slow machine. The agent waits for the hook, so this must end. A Codex
 /// hook may wait twice, search for a second and, on macOS, look for its app for another. A Claude Code hook may wait
-/// twice at a prompt, and one of Copilot at a plan, and look for its app. It has to stay below the timeout in its
+/// twice, or three times at a prompt, and one of Copilot twice at a plan, and look for its app. It has to stay below the timeout in its
 /// entry, which is five seconds, or three for hooks that need neither.
 const PATIENCE: Duration = Duration::from_secs(1);
 
@@ -93,6 +94,13 @@ pub fn record(
     {
         tell(&e);
     }
+    // The same of the folder. Of a session that has ended, nobody asks for it.
+    if let Some(start) = report.start.as_ref().filter(|_| !is_over)
+        && let Err(e) =
+            store.record_session_folder(&event, &start.folder, start.is_certain, PATIENCE)
+    {
+        tell(&e);
+    }
     let pane = terminal::own(is_over);
     // Some agents need a look at the processes to know the pane, which takes time. Until then no pane is on record,
     // only the ID of this search. What it finds counts only if no later hook has decided about the session.
@@ -154,6 +162,7 @@ mod tests {
             (waits_for_plan, PATIENCE),
             (true, LONGEST_APPEND),
             (report.title.is_some(), PATIENCE),
+            (report.start.is_some() && !is_over, PATIENCE),
             (!is_over, LONGEST_LOOK),
             // The pane, or that a search for it begins.
             (true, PATIENCE),

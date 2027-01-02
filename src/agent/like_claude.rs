@@ -35,8 +35,9 @@ impl Payload {
             is_folder_uncertain: false,
             session: self.session_id,
             folder: self.cwd,
-            // Only Claude Code was seen to tell it, so that is in its own file.
+            // Only Claude Code was seen to tell these, so they are in its own file.
             title: None,
+            start: None,
         })
     }
 

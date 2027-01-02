@@ -91,6 +91,8 @@ struct Report {
     pub folder: Option<String>,
     /// What the user calls the session, empty if it has no name. `None` if the payload does not tell.
     pub title: Option<String>,
+    /// Where the session was started. `None` if the agent does not tell, or if nothing needs it.
+    pub start: Option<Start>,
     /// Whether it comes with every tool call, and so is often no news.
     pub is_tool_call: bool,
     /// Whether it says that a plan waits for the user, or that the user has decided about it. Until then, no other tool
@@ -102,6 +104,14 @@ struct Report {
     /// Whether the folder may be another one than that of the session, such as the one it was resumed from. Then the
     /// project it is on record with counts more.
     pub is_folder_uncertain: bool,
+}
+
+/// The directory in which a session was started, as a whole path. It stays on this device.
+struct Start {
+    pub folder: String,
+    /// Whether the agent says so. Else it is the working directory of now, which counts only as long as nothing is known:
+    /// the session may have moved since.
+    pub is_certain: bool,
 }
 
 /// How the pane of a session is found.

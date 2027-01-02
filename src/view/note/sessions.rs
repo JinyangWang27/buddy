@@ -1,16 +1,18 @@
-//! The answer of `buddy notes --sessions`: the sessions to take a note for, for a list to choose from in another program,
-//! such as the window of the desktop pet.
+//! The answer of `buddy notes --sessions`: the folders and the sessions to take a note for, for a list to choose from in
+//! another program, such as the window of the desktop pet.
 
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Write};
+use std::path::Path;
 
 use serde::Serialize;
 
 use crate::agent::Agent;
+use crate::base::files::real_path;
 use crate::base::names::is_id;
 use crate::base::stdio::say;
 use crate::base::text::cut;
 use crate::base::time;
-use crate::events::{OwnDevice, SessionNow, State};
+use crate::events::{NoteFolder, OwnDevice, SessionNow, State, called_folders, folder_of};
 use crate::store::{self, Gap, Store};
 
 use super::called;
@@ -31,6 +33,17 @@ const NAMELESS: &str = "a session";
 struct Answer {
     v: u32,
     sessions: Vec<Choice>,
+    /// Those that the user added, in the order of their names. Missing if the list cannot be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folders: Option<Vec<FolderChoice>>,
+}
+
+#[derive(Serialize)]
+struct FolderChoice {
+    /// What `buddy note --for` and `buddy notes --remove-folder` take.
+    path: String,
+    /// The last part of it, or more if two read alike.
+    text: String,
 }
 
 #[derive(Serialize)]
@@ -41,6 +54,9 @@ struct Choice {
     text: String,
     /// What it does and since when, as text.
     state: String,
+    /// The path of the folder in the list that it belongs to, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folder: Option<String>,
 }
 
 /// Reads the logs once and writes nothing but the answer. If the log of this device cannot be read, it fails, because a
@@ -64,12 +80,39 @@ pub fn tell(store: &Store) -> io::Result<()> {
     }
     store::tell_gaps("notes", gaps);
     let state = State::fold(reader.logs());
-    let sessions = own.map(|own| choices(&own, &state, time::now()));
+    let mut sessions = own.map(|own| choices(&own, &state, time::now()));
+    let folders = store.note_folders();
+    if let Err(e) = &folders {
+        let _ = writeln!(io::stderr(), "buddy notes: {e}");
+    }
+    if let (Some(sessions), Ok(folders)) = (&mut sessions, &folders) {
+        put_into(folders, sessions, store);
+    }
+    let choice = |(text, NoteFolder { path, .. })| FolderChoice { path, text };
+    let folders = folders.map(|folders| called_folders(folders).into_iter().map(choice).collect());
     let answer = Answer {
         v: VERSION,
         sessions: sessions.unwrap_or_default(),
+        folders: folders.ok(),
     };
     say(&serde_json::to_string(&answer)?)
+}
+
+/// Says of each session which folder it belongs to, by the directory it was started in.
+fn put_into(folders: &[NoteFolder], sessions: &mut [Choice], store: &Store) {
+    if folders.is_empty() {
+        return;
+    }
+    // Without the record, every session is there without a folder.
+    let started = store.session_folders().unwrap_or_default();
+    let host = Agent::WITH_MOD.name();
+    for session in sessions {
+        let mut own = started.iter().filter(|one| one.host == host);
+        let directory = own.find(|one| one.session == session.id);
+        let directory = directory.map(|one| real_path(Path::new(&one.folder)));
+        let folder = directory.and_then(|directory| folder_of(folders, &directory));
+        session.folder = folder.map(|folder| folder.path.clone());
+    }
 }
 
 fn choices(own: &OwnDevice, state: &State, now: u64) -> Vec<Choice> {
@@ -84,6 +127,7 @@ fn choices(own: &OwnDevice, state: &State, now: u64) -> Vec<Choice> {
             id: session.event.session.clone(),
             text: text.unwrap_or_else(|| NAMELESS.into()),
             state: session.doing(now),
+            folder: None,
         }
     };
     let mut choices: Vec<Choice> = sessions.take(MOST_SESSIONS).map(choice).collect();
@@ -128,6 +172,7 @@ mod tests {
             id: id.into(),
             text: text.into(),
             state: state.into(),
+            folder: None,
         };
         let mut choices = [
             choice("12345678-a", "web", "working"),

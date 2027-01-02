@@ -2,7 +2,7 @@
 
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
 use std::io::{self, ErrorKind, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Who may read a file once it is replaced.
 pub enum Access<'a> {
@@ -27,6 +27,17 @@ pub fn dead_link(path: &Path) -> Option<io::Error> {
         let text = "leads to something that is not there, such as a disk that is not connected";
         io::Error::other(format!("the link {nearest:?} {text}"))
     })
+}
+
+/// The path without any link in it, and on a disk that ignores case with the case of the disk. Of a path whose end is not
+/// there, that goes for what is.
+pub fn real_path(path: &Path) -> PathBuf {
+    let real = path.ancestors().find_map(|known| {
+        let real = fs::canonicalize(known).ok()?;
+        Some(real.join(path.strip_prefix(known).ok()?))
+    });
+    // Without the slash that an empty end leaves.
+    real.map_or_else(|| path.into(), |real| real.components().collect())
 }
 
 /// What was not there is `None`. Behind a dead link, nobody knows whether it is there.
