@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "buddy-desktop"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "block2",
  "buddy-desktop-core",
@@ -344,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "buddy-desktop-core"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "base64 0.22.1",
  "rustix",

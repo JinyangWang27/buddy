@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.8.0](https://github.com/JinyangWang27/buddy/compare/v0.7.0...v0.8.0) (2027-01-02)
+
+
+### Features
+
+* connect Hermes Agent ([#103](https://github.com/JinyangWang27/buddy/issues/103)) ([16e26f9](https://github.com/JinyangWang27/buddy/commit/16e26f900dac73b19eafb42b40a2492118b367a0))
+* keep the tokens of each day ([#184](https://github.com/JinyangWang27/buddy/issues/184)) ([caec9d8](https://github.com/JinyangWang27/buddy/commit/caec9d8ee069f4236ef18ed9365d2c7ccc540fc1))
+* show the tokens that ccusage counts ([#183](https://github.com/JinyangWang27/buddy/issues/183)) ([94efa07](https://github.com/JinyangWang27/buddy/commit/94efa07a81a476f317d1b2c200d77e04d777f26c))
+* take a note for a session from the desktop pet ([#182](https://github.com/JinyangWang27/buddy/issues/182)) ([057e7ed](https://github.com/JinyangWang27/buddy/commit/057e7edc4170a19a87fa791dff36a7976b4bd425))
+* take a note for an idle session, and always show whom it is for ([#186](https://github.com/JinyangWang27/buddy/issues/186)) ([00b7b15](https://github.com/JinyangWang27/buddy/commit/00b7b15fd0003165ae733ce8db441905b68517cb))
+* take a note from the desktop pet ([#179](https://github.com/JinyangWang27/buddy/issues/179)) ([e85f0b5](https://github.com/JinyangWang27/buddy/commit/e85f0b52aa3fc92e73234722516ccb7851e74a96))
+
+
+### Bug Fixes
+
+* close the glow around the feet of the desktop pet ([#177](https://github.com/JinyangWang27/buddy/issues/177)) ([551915a](https://github.com/JinyangWang27/buddy/commit/551915a0e96a4a8398a42672d88c2d7bcdb7856e))
+* keep a dragged pet under the cursor on a Mac ([#175](https://github.com/JinyangWang27/buddy/issues/175)) ([699b352](https://github.com/JinyangWang27/buddy/commit/699b3523d8560d39174c26e89371d8835b0c036e))
+
 ## [0.7.0](https://github.com/JinyangWang27/buddy/compare/v0.6.0...v0.7.0) (2027-01-01)
 
 
