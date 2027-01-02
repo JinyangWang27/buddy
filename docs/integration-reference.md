@@ -695,7 +695,7 @@ A `buddy` that does not know the option ends with exit code 2 and opens nothing.
 
 ### List the sessions to take a note for
 
-`buddy notes --sessions` prints one JSON object with the Claude Code sessions of this device that wait, work or have a finished bottle, each with the ID that `buddy note --session=ID` takes. It opens nothing. [Notes](notes.md#list-the-sessions) has its fields and its order. A `buddy` that does not know the option ends with exit code 2.
+`buddy notes --sessions` prints one JSON object with the Claude Code sessions of this device that wait, work, have a finished bottle or are idle, each with the ID that `buddy note --session=ID` takes. It opens nothing. [Notes](notes.md#list-the-sessions) has its fields and its order. A `buddy` that does not know the option ends with exit code 2.
 
 ### Bring the terminal to the front
 

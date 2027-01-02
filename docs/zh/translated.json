@@ -34,7 +34,7 @@
     "go-to-a-session": "91d60ac162e7",
     "a-key-for-the-next-session": "df0ad5ea3301",
     "open-all-finished-bottles": "179a924eb9f3",
-    "take-a-note": "c681a61a6bb7",
+    "take-a-note": "6fc9c931bb60",
     "change-the-pet": "0f87edae540d",
     "the-size": "b8b999037d25",
     "evolve-the-buddy": "a4b1ec376527",
@@ -137,8 +137,8 @@
     "notes": "c65bb77582ed",
     "commands": "9d6b0b2a8d3a",
     "take-a-note": "ecd57095f913",
-    "from-the-desktop-pet": "3a2ec73340ee",
-    "list-the-sessions": "b97ce09f3a20",
+    "from-the-desktop-pet": "5362c2d5152a",
+    "list-the-sessions": "fbe4a458b76c",
     "end-the-notes-of-a-session": "fa802d90b3e1",
     "choose-the-folder": "3946d535517d",
     "the-file": "5bebe5472a4c",
@@ -149,7 +149,7 @@
     "a-note-that-comes-back": "9a894dae5eff",
     "where-it-shows": "67a9c7169d4f",
     "in-buddy-open": "9baac5245ed2",
-    "limits": "9fbc9d31c78a"
+    "limits": "ae59e283b78e"
   },
   "tokens": {
     "tokens": "9d55f4ab86b1",
