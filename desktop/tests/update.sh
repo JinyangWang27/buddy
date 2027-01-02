@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Updates the pet on a Mac by a click in its menu, from a made-up release on this machine.
 #
-#   bash desktop/tests/update.sh BUDDY_APP BUDDY
+#   bash desktop/tests/update.sh BUDDY_APP BUDDY LATER
+#
+# LATER is the program of the pet, built as version 99.0.0.
 #
 # The apps are signed with a certificate that is made here, so what Apple's own service says about them is the one thing
 # that this cannot try. The menu is opened and clicked with the mouse of the system. A good release has to replace the app
 # and `~/.local/bin/buddy` and start again. One that somebody else signed, that is an older app under a new name or that
 # needs a later macOS has to change nothing. And if the new app does not run, the old one has to come back. The old app is
-# started as users start it, by hand and at login. This replaces the pet of whoever runs it, so it runs only where `CI` is
-# set. The terminal needs the permission to control the Mac.
+# started as users start it, by hand and at login. With a `buddy` of cargo and the mod, the new app has to have both updated
+# after that, for which scripts stand in the place of cargo and Claude Code. This replaces the pet of whoever runs it, and
+# the `buddy` of cargo, so it runs only where `CI` is set. The terminal needs the permission to control the Mac.
 set -euo pipefail
 
 fail() {
@@ -25,10 +28,14 @@ work=$(mktemp -d)
 [ -n "${CI:-}" ] || fail "this replaces your own pet. On a machine where that does no harm, set CI=1"
 built=$1
 buddy=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+later=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
 root=$(cd "$(dirname "$0")/../.." && pwd)
 app=$HOME/Applications/Buddy.app
 program=$app/Contents/MacOS/buddy-desktop
 own=$HOME/.local/bin/buddy
+compiled=$HOME/.cargo/bin/buddy
+cargo=$HOME/.cargo/bin/cargo
+has_own_cargo=
 new=99.0.0
 keychain=$work/test.keychain-db
 agent="buddy-update-test"
@@ -44,7 +51,9 @@ finish() {
     kill $(jobs -p) 2> /dev/null || true
     security list-keychains -d user -s ${searched[@]+"${searched[@]}"} || true
     security delete-keychain "$keychain" 2> /dev/null || true
-    rm -rf "$work" "$app"
+    rm -rf "$work" "$app" "$compiled"
+    [ -z "$has_own_cargo" ] || rm -f "$cargo"
+    [ ! -e "$cargo.kept" ] || mv -f "$cargo.kept" "$cargo"
 }
 trap finish EXIT
 
@@ -103,6 +112,12 @@ python3 "$work/github.py" "$new" "$releases" > "$work/port" 2> "$work/asked" &
 until [ -s "$work/port" ]; do sleep 0.1; done
 address=http://127.0.0.1:$(cat "$work/port")/releases
 
+# newer FILE: a `buddy` of the new version. It is the one that was built, and writes down what it is asked.
+newer() {
+    printf '#!/bin/sh\necho "new buddy $*" >> "%s"\n[ "$1" = --version ] && { echo "buddy %s"; exit; }\nexec "%s" "$@"\n' \
+        "$work/ran" "$new" "$buddy" > "$1"
+    chmod +x "$1"
+}
 # release IDENTITY VERSION [PROGRAM] [MACOS]: a release whose app has this version and, if given, this program, and needs
 # this macOS.
 release() {
@@ -110,9 +125,7 @@ release() {
     target=$(uname -m | sed s/arm64/aarch64/)-apple-darwin
     folder=$releases/buddy-$new-$target
     mkdir "$folder"
-    # The one that was built, under another version.
-    printf '#!/bin/sh\n[ "$1" = --version ] && { echo "buddy %s"; exit; }\nexec "%s" "$@"\n' "$new" "$buddy" > "$folder/buddy"
-    chmod +x "$folder/buddy"
+    newer "$folder/buddy"
     sh "$root/packaging/pack.sh" "$folder" > /dev/null
     folder=$releases/buddy-desktop-$new-universal-apple-darwin
     mkdir "$folder"
@@ -238,10 +251,47 @@ default: fail("it knows menu, choose and answer")
 END
 swiftc -o "$work/hand" "$work/hand.swift"
 
+# The programs of others, which write down what they are asked. They come first on the only `PATH` that the pet gets. The
+# cargo that counts lies beside its `buddy`, where the real one of this machine makes room for it until the end. The one on
+# the `PATH` only tells that it was asked. Claude Code lists what is in one file, and cargo fails while another one is there.
+mkdir "$work/bin"
+touch "$work/ran"
+echo '[]' > "$work/plugins"
+newer "$work/newer"
+cat > "$work/bin/claude" <<END
+#!/bin/sh
+echo "claude \$*" >> "$work/ran"
+[ "\$2" != list ] || cat "$work/plugins"
+END
+cat > "$work/bin/cargo" <<END
+#!/bin/sh
+echo "cargo of the PATH \$*" >> "$work/ran"
+exit 1
+END
+mkdir -p "$(dirname "$cargo")"
+[ ! -e "$cargo" ] || mv "$cargo" "$cargo.kept"
+has_own_cargo=1
+cat > "$cargo" <<END
+#!/bin/sh
+echo "cargo \$*" >> "$work/ran"
+[ ! -e "$work/no-room" ] || { echo "error: there is no room" >&2; exit 101; }
+head -c 3000000 /dev/zero >&2
+cp "$work/newer" "$compiled.new" && mv "$compiled.new" "$compiled"
+END
+chmod +x "$work/bin/claude" "$work/bin/cargo" "$cargo"
+pet_path=$work/bin:/usr/bin:/bin:/usr/sbin:/sbin
+# What the two were asked since the last look at it.
+asked_others() {
+    grep -E '^(cargo|claude) ' "$work/ran" || true
+    : > "$work/ran"
+}
+# Puts a file into the place of the `buddy` of cargo, which may run.
+put() { cp "$1" "$compiled.new" && mv "$compiled.new" "$compiled"; }
+
 export BUDDY_HOME=$work/home BUDDY_DESKTOP_HOME=$work/desktop BUDDY_DESKTOP_RELEASES=$address
 by_hand() {
     open --env BUDDY_HOME="$BUDDY_HOME" --env BUDDY_DESKTOP_HOME="$BUDDY_DESKTOP_HOME" \
-        --env BUDDY_DESKTOP_RELEASES="$BUDDY_DESKTOP_RELEASES" "$app"
+        --env BUDDY_DESKTOP_RELEASES="$BUDDY_DESKTOP_RELEASES" --env PATH="$pet_path" "$app"
 }
 # As `Open at login` does it. launchd ends what belongs to such an app together with it.
 at_login() {
@@ -257,20 +307,22 @@ at_login() {
 <key>BUDDY_HOME</key><string>$BUDDY_HOME</string>
 <key>BUDDY_DESKTOP_HOME</key><string>$BUDDY_DESKTOP_HOME</string>
 <key>BUDDY_DESKTOP_RELEASES</key><string>$BUDDY_DESKTOP_RELEASES</string>
+<key>PATH</key><string>$pet_path</string>
 </dict></dict></plist>
 END
     launchctl bootstrap "gui/$UID" "$work/agent.plist"
 }
 
-# update NAME START: starts the old app in this way, with a session that has finished, chooses the item and accepts.
+# update NAME START [PLACE]: starts the old app in this way, with the old `buddy` in this place and a session that has
+# finished, chooses the item and accepts.
 update() {
     rm -rf "$app"
     mkdir -p "$(dirname "$app")" "$(dirname "$own")"
     ditto "$built" "$app"
     sign "$owner" "$app"
     before=$(codesign -dvvv "$app" 2>&1 | grep '^CDHash=')
-    rm -f "$own"
-    cp "$buddy" "$own"
+    rm -f "$own" "$compiled"
+    cp "$buddy" "${3:-$own}"
     echo '{"session_id":"s1","cwd":"/work/web","hook_event_name":"Stop"}' | "$buddy" hook claude
     "$2"
     for _ in $(seq 50); do
@@ -284,10 +336,14 @@ update() {
         sleep 0.2
     done
     sleep 3
-    "$work/hand" "$old" menu || fail "the menu does not open"
-    [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-$1-menu.png"
-    "$work/hand" "$old" choose "Check for updates…" || fail "the menu does not look for updates"
-    "$work/hand" "$old" answer Update || fail "the pet does not ask whether to update"
+    look "$old" "$1" Update
+}
+# look PID NAME BUTTON: chooses the item in the menu of this pet, and presses this button in the question that follows.
+look() {
+    "$work/hand" "$1" menu || fail "the menu does not open"
+    [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-$2-menu.png"
+    "$work/hand" "$1" choose "Check for updates…" || fail "the menu does not look for updates"
+    "$work/hand" "$1" answer "$3" || fail "the pet does not offer: $3"
 }
 version_of() { /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist"; }
 # The pet says that the new version is not there, and the user has read it. The note would stay on the screen when the pet
@@ -306,7 +362,9 @@ wait_for() {
 }
 is_tidy() { [ -z "$(find "$(dirname "$app")" "$(dirname "$own")" -maxdepth 1 -name '.[Bb]uddy*')" ]; }
 
-release "$owner" "$new"
+has_left_nothing() { [ ! -e "$BUDDY_DESKTOP_HOME/update.json" ]; }
+
+release "$owner" "$new" "$later"
 update good by_hand
 wait_for runs_with --updated
 wait_for is_tidy
@@ -316,14 +374,57 @@ if kill -0 "$old" 2> /dev/null; then fail "the old app still runs"; fi
 sleep 5
 [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-good-after.png"
 runs_with --updated || fail "the new app did not stay"
+has_left_nothing || fail "what the old app left is still there"
+[ "$(asked_others)" = "claude plugin list --json" ] || fail "more was asked than whether the mod is there"
 pkill -f "$program"
 echo "== A good release replaces both, and the pet comes back"
+
+echo '[{"id":"buddy@buddy","version":"0123456789ab","scope":"user","enabled":true}]' > "$work/plugins"
+for_the_mod="claude plugin marketplace update buddy
+claude plugin update buddy@buddy --scope user"
+for_both="cargo install buddy-cli --version $new --locked --root $HOME/.cargo
+$for_the_mod"
+update rest by_hand "$compiled"
+wait_for runs_with --updated
+wait_for grep -q '^claude plugin update ' "$work/ran"
+[ "$("$compiled" --version)" = "buddy $new" ] || fail "the buddy of cargo is not the new one"
+# Only the stream that begins after that comes from it.
+wait_for grep -q '^new buddy frames' "$work/ran"
+has_left_nothing || fail "what the old app left is still there"
+[ "$(asked_others)" = "claude plugin list --json
+$for_both" ] || fail "the two were not asked for what the user agreed to"
+[ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-rest-after.png"
+echo "== The new app has the program and the mod updated"
+
+# The same app, which is the newest now. Between two looks, what it says goes away.
+sleep 10
+pet=$(pgrep -f "^$program --updated\$")
+touch "$work/no-room"
+put "$buddy"
+echo nothing | pbcopy
+look "$pet" fails Update
+"$work/hand" "$pet" answer "Copy the command" || fail "the pet does not say that cargo failed"
+copied() { [ "$(pbpaste)" = "cargo install buddy-cli --root ~/.cargo" ]; }
+wait_for copied
+[ "$(asked_others)" = "claude plugin list --json
+$for_both" ] || fail "the mod was not updated after cargo failed"
+rm "$work/no-room"
+sleep 10
+put "$work/newer"
+look "$pet" mod "Update the mod"
+wait_for grep -q '^claude plugin update ' "$work/ran"
+[ "$(asked_others)" = "claude plugin list --json
+$for_the_mod" ] || fail "more than the mod was updated"
+echo '[]' > "$work/plugins"
+pkill -f "$program"
+echo "== The newest app has the rest updated, and says what did not work"
 
 release "$owner" "$new" /usr/bin/false
 update broken at_login
 wait_for runs_with --not-updated
 reads_why_not
 wait_for is_tidy
+has_left_nothing || fail "what was left for the new app is still there"
 [ "$("$own" --version)" = "buddy $new" ] || fail "buddy is not the new one, which an older pet can use"
 [ "$(codesign -dvvv "$app" 2>&1 | grep '^CDHash=')" = "$before" ] || fail "the app is not the old one"
 [ -z "${BUDDY_PICTURES:-}" ] || screencapture -x "$BUDDY_PICTURES/update-broken-after.png"

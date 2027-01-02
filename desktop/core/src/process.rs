@@ -1,16 +1,20 @@
 //! Starts every other program of the app. Runs a short command of `buddy`, such as `buddy open`, and gives it up after a
 //! while.
 
+#[cfg(unix)]
+use std::fs::File;
 use std::io::{self, BufReader, Read, Write};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
+#[cfg(unix)]
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::text;
 
-/// Most bytes of an answer that are read. One answer of `buddy open` or `buddy status` is far less.
-const LARGEST: u64 = 1024 * 1024;
+/// Most bytes that are kept of what a command says, the last ones. One answer of `buddy open` or `buddy status` is far less.
+const LARGEST: usize = 1024 * 1024;
 /// How long a command that changes something may take.
 pub const PATIENCE: Duration = Duration::from_secs(10);
 /// How long a pipe may stay open after the command itself has ended.
@@ -107,26 +111,100 @@ fn run_with(mut command: Command, input: Option<&str>, patience: Duration) -> io
     }
     let stdout = child.stdout.take().map(read_along);
     let stderr = child.stderr.take().map(read_along);
-    let deadline = Instant::now() + patience;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break Some(status);
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            break None;
-        }
-        thread::sleep(Duration::from_millis(20));
-    };
-    let Some(status) = status else {
-        return Err(io::Error::new(io::ErrorKind::TimedOut, "it took too long"));
-    };
+    let status = wait(&mut child, patience, |child| {
+        let _ = child.kill();
+    })?;
     Ok(Finished {
         code: status.code(),
         stdout: stdout.map(Output::take).unwrap_or_default(),
         stderr: stderr.map(Output::take).unwrap_or_default(),
     })
+}
+
+/// Waits for it, for `patience` at most. Then `kill` has to end it, and the error is `TimedOut`.
+fn wait(
+    child: &mut Child,
+    patience: Duration,
+    kill: impl FnOnce(&mut Child),
+) -> io::Result<ExitStatus> {
+    let deadline = Instant::now() + patience;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status);
+        }
+        if Instant::now() >= deadline {
+            kill(child);
+            let _ = child.wait();
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "it took too long"));
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The same as `run` for a program that goes on to its end if the app ends, because it would leave things half done. If it
+/// takes too long, it is ended with all that it has started.
+///
+/// launchd ends the process group of an app that it started at login, so this has a group of its own. What it says goes
+/// into files: nobody would read a pipe any more, and a program that writes into such a one is ended or gives up.
+#[cfg(unix)]
+pub fn run_apart(mut command: Command, patience: Duration) -> io::Result<Finished> {
+    use std::os::unix::process::CommandExt;
+
+    use rustix::process::{Pid, Signal, kill_process_group};
+
+    let [stdout, stderr] = [nameless_file()?, nameless_file()?];
+    command.stdin(Stdio::null()).stdout(stdout.try_clone()?);
+    command.stderr(stderr.try_clone()?).process_group(0);
+    let mut child = start(&mut command)?;
+    let status = wait(&mut child, patience, |child| {
+        // Nobody else can have this number before the child is waited for.
+        let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
+    })?;
+    Ok(Finished {
+        code: status.code(),
+        stdout: end_of(&stdout)?,
+        stderr: end_of(&stderr)?,
+    })
+}
+
+/// On Windows, nothing ends with the app that is not told to.
+#[cfg(not(unix))]
+pub fn run_apart(command: Command, patience: Duration) -> io::Result<Finished> {
+    run(command, patience)
+}
+
+/// An empty file that is gone once nobody has it open any more.
+#[cfg(unix)]
+fn nameless_file() -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let mut options = File::options();
+    options.read(true).write(true).create_new(true).mode(0o600);
+    loop {
+        let count = COUNT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("buddy-{}-{count}", std::process::id());
+        let file = std::env::temp_dir().join(name);
+        match options.open(&file) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            opened => {
+                let opened = opened?;
+                std::fs::remove_file(file)?;
+                return Ok(opened);
+            }
+        }
+    }
+}
+
+/// The last `LARGEST` bytes of it.
+#[cfg(unix)]
+fn end_of(file: &File) -> io::Result<Vec<u8>> {
+    use std::os::unix::fs::FileExt;
+    let length = file.metadata()?.len();
+    let start = length.saturating_sub(LARGEST as u64);
+    let mut end = vec![0; (length - start) as usize];
+    // Something that it has started may still write, which must not go to another place.
+    file.read_exact_at(&mut end, start)?;
+    Ok(end)
 }
 
 /// Runs a command that changes something. It holds if this gives no error. The error says why for the user, and is
@@ -162,15 +240,20 @@ struct Output {
     reader: thread::JoinHandle<()>,
 }
 
-/// Reads a pipe while the command runs. A full one would stop it.
+/// Reads a pipe while the command runs, to its end: a full one would stop the command, and one that is closed could end it.
+/// Of a command that says more than `LARGEST`, such as one that compiles, the end is kept, where it says what went wrong.
 fn read_along(pipe: impl Read + Send + 'static) -> Output {
     let arrived = Arc::new(Mutex::new(Vec::new()));
     let output = Arc::clone(&arrived);
     let reader = thread::spawn(move || {
         // It takes what is there in one go, and waits only once that is used up.
-        let pipe = BufReader::new(pipe.take(LARGEST));
+        let pipe = BufReader::new(pipe);
         for byte in pipe.bytes().map_while(Result::ok) {
-            lock(&output).push(byte);
+            let mut arrived = lock(&output);
+            if arrived.len() == 2 * LARGEST {
+                arrived.drain(..LARGEST);
+            }
+            arrived.push(byte);
         }
     });
     Output { arrived, reader }
@@ -184,7 +267,8 @@ impl Output {
         while !self.reader.is_finished() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(5));
         }
-        std::mem::take(&mut lock(&self.arrived))
+        let mut said = std::mem::take(&mut *lock(&self.arrived));
+        said.split_off(said.len().saturating_sub(LARGEST))
     }
 }
 
@@ -263,6 +347,56 @@ mod tests {
                 stderr: b"noise\n".to_vec(),
             }
         );
+    }
+
+    #[test]
+    fn a_command_that_says_much_runs_to_its_end_which_is_kept() {
+        // On both pipes, each more than is kept twice.
+        let script = "head -c 2500000 /dev/zero; head -c 2500000 /dev/zero >&2; echo last; echo why >&2; exit 4";
+        for run in [run, run_apart] {
+            let finished = run(sh(script), Duration::from_secs(20)).unwrap();
+            assert_eq!(finished.code, Some(4));
+            for (said, end) in [
+                (finished.stdout, &b"\0last\n"[..]),
+                (finished.stderr, b"\0why\n"),
+            ] {
+                assert_eq!(said.len(), LARGEST);
+                assert!(said.ends_with(end));
+            }
+        }
+    }
+
+    #[test]
+    fn a_program_that_runs_apart_does_not_end_with_the_app() {
+        // It leads a group of its own, and what it writes needs no reader.
+        let script = "ps -o pgid= -p $$ | tr -d ' '; echo $$; [ -p /dev/fd/1 ] || [ -p /dev/fd/2 ]";
+        let ask = |run: fn(Command, Duration) -> io::Result<Finished>| {
+            let finished = run(sh(script), Duration::from_secs(20)).unwrap();
+            let said = String::from_utf8(finished.stdout).unwrap();
+            let (group, own) = said.trim().split_once('\n').unwrap();
+            (group == own, finished.code == Some(0))
+        };
+        assert_eq!(ask(run_apart), (true, false));
+        assert_eq!(ask(run), (false, true));
+    }
+
+    #[test]
+    fn a_program_that_runs_apart_for_too_long_is_ended_with_all_that_it_started() {
+        use rustix::process::{Pid, test_kill_process};
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("started");
+        let mut command = sh("sleep 60 & echo $! > \"$0\"; wait");
+        command.arg(&file);
+        let start = Instant::now();
+        let error = run_apart(command, Duration::from_secs(2)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        let started = std::fs::read_to_string(file).unwrap();
+        let started = Pid::from_raw(started.trim().parse().unwrap()).unwrap();
+        // The system takes it away in a moment.
+        while test_kill_process(started).is_ok() {
+            assert!(start.elapsed() < Duration::from_secs(30));
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]

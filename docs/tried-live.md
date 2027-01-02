@@ -146,7 +146,7 @@ Built from the repository, and not from [a download](#install), but for the sign
 
 **A signed app**, from a build of `main`, opened on its user's Mac before 0.6.0. No more was reported of it.
 
-**The [key for the next session](../desktop/README.md#a-key-for-the-next-session) and the [update](../desktop/README.md#updates) by a click** were seen only on machines of GitHub: the key on macOS and Windows, and the update on macOS, from a made-up release with a certificate made there. No person has tried either.
+**The [key for the next session](../desktop/README.md#a-key-for-the-next-session) and the [update](../desktop/README.md#updates) by a click** were seen only on machines of GitHub: the key on macOS and Windows, and the update on macOS, from a made-up release with a certificate made there. No person has tried either. That the same click updates the program and the mod has only been tried by tests, with scripts in the place of cargo, Homebrew and Claude Code.
 
 **A pet that [grows with its level](../desktop/README.md#the-size)** was seen on Linux on 2026-12-30, in headless Sway and as an ordinary window on a virtual screen, with made-up logs. It took the medium and the large size at levels 5 and 10, also when the level rose during a drag, where it grew after the drop. The menu showed the locked sizes and chose the others. With `Any size…`, a species and a pet of its user's own followed the cursor between small and large, on their feet and without moving, and kept the size where they were let go. A click left them as they were and opened nothing. In Sway, a small addition to the program took the place of the menu, which does not open there without a mouse. Nobody has tried it on macOS, on Windows or in Hyprland yet.
 

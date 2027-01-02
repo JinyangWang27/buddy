@@ -573,7 +573,7 @@ Every Claude Code config directory needs its own install. To try a checkout with
 
 ### Update the mod
 
-The mod has no version number of its own, so every commit to this repository counts as a new version. Claude Code does not fetch it by itself unless you turn on auto-update for the marketplace under `/plugin`. To update by hand:
+The mod has no version number of its own, so every commit to this repository counts as a new version. Claude Code does not fetch it by itself unless you turn on auto-update for the marketplace under `/plugin`. `Check for updates…` in the menu of the [desktop pet](../desktop/README.md#updates) updates it with the program, if it is installed for you and not for one project, and in the default config directory. To update by hand, in any of them:
 
 ```sh
 claude plugin marketplace update buddy

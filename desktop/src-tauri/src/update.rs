@@ -1,13 +1,17 @@
 //! `Check for updates…` in the menu. `update` of the core crate has the rules, and `platform` knows whether the app can
-//! put a new one into its own place. GitHub is asked only on a click.
+//! put a new one into its own place. GitHub is asked only on a click, and so is everything else that is updated here.
 
 use std::env;
+use std::ffi::OsString;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
 use buddy_desktop_core::update::release::Releases;
-use buddy_desktop_core::update::{self, Answer, COPY, Failure, NPX, Offer, Program, Step, Version};
+use buddy_desktop_core::update::rest::{self, Event, Wanted};
+use buddy_desktop_core::update::{
+    self, Answer, COPY, Failure, Here, NPX, Next, Offer, Part, Program, Step, Version, left,
+};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
@@ -49,16 +53,17 @@ fn releases() -> Releases {
 fn look(app: &AppHandle) -> Result<(Answer<Updater>, Version, Option<Program>), String> {
     let releases = releases();
     let newest = releases.newest()?;
-    let (pet, program) = (Version::own(), program(app));
+    let (program, env) = program(app);
     let home = env::home_dir();
-    let mut answer = update::answer(
-        newest,
-        pet,
-        program.as_ref(),
-        home.as_deref(),
-        platform::updater(),
-    );
-    if matches!(answer, Answer::Ask { .. }) && !releases.is_complete(newest)? {
+    let here = Here {
+        pet: Version::own(),
+        program: program.as_ref(),
+        has_mod: rest::has_mod(&env),
+        home: home.as_deref(),
+    };
+    let mut answer = update::answer(newest, &here, platform::updater());
+    let needs_files = here.is_older(newest) && matches!(answer, Answer::Ask { .. });
+    if needs_files && !releases.is_complete(newest)? {
         let text = format!(
             "Buddy {newest} is out, but its files are still being made. Try again in an hour"
         );
@@ -67,23 +72,28 @@ fn look(app: &AppHandle) -> Result<(Answer<Updater>, Version, Option<Program>), 
     Ok((answer, newest, program))
 }
 
-/// The `buddy` that the pet runs.
-fn program(app: &AppHandle) -> Option<Program> {
+/// The `buddy` that the pet runs, and the variables of its processes.
+fn program(app: &AppHandle) -> (Option<Program>, Vec<(OsString, OsString)>) {
     let (file, env) = {
         let shared = app.state::<Arc<Shared>>();
         let inner = shared.lock();
-        (inner.program.buddy.clone()?, inner.program.env.clone())
+        (inner.program.buddy.clone(), inner.program.env.clone())
     };
-    let version = Version::of_program(&file, &env)?;
-    Some(Program { file, version })
+    let program = file.map(|file| Program {
+        version: Version::of_program(&file, &env),
+        file,
+    });
+    (program, env)
 }
 
 fn show(app: &AppHandle, answer: Answer<Updater>, newest: Version, program: Option<Program>) {
     match answer {
         Answer::Tell(text) => finish(app, &text),
+        Answer::Note(text) => note(app, &text),
         Answer::Ask { text, offer } => ask(app, &text, offer.title(), move |app| match offer {
-            Offer::Copy(command) => copy(app, command),
-            Offer::Update(updater) => replace(app, updater, newest, program),
+            Offer::Copy(command) => copy(app, &command),
+            Offer::Update(updater, parts) => replace(app, updater, newest, program, parts),
+            Offer::Rest(parts) => update_rest(app, newest, parts),
         }),
     }
 }
@@ -128,18 +138,29 @@ fn copy(app: &AppHandle, command: &str) {
     );
 }
 
-/// Puts the new version into the place of this one and ends this one. The new one then starts by itself.
-fn replace(app: &AppHandle, updater: Updater, newest: Version, program: Option<Program>) {
+/// Puts the new version into the place of this one and ends this one. The new one then starts by itself, and has the other
+/// parts updated.
+fn replace(
+    app: &AppHandle,
+    updater: Updater,
+    newest: Version,
+    program: Option<Program>,
+    parts: Vec<Part>,
+) {
     set(app, Step::Updating(newest));
     let app = app.clone();
     thread::spawn(move || {
         let home = env::home_dir();
         let program = program
-            .filter(|program| program.version < newest && program.is_download(home.as_deref()));
+            .filter(|program| program.is_older(newest) && program.is_download(home.as_deref()));
         let file = program.as_ref().map(|program| program.file.as_path());
         let replaced = updater.replace(&releases(), newest, file);
         on_main(&app, move |app| match replaced {
-            Ok(()) => app.exit(0),
+            Ok(()) => {
+                // If that does not work, the new one asks once more.
+                let _ = left::leave(&app.state::<Arc<Shared>>().left_file, newest, &parts);
+                app.exit(0);
+            }
             Err(Failure::Broken(why)) => {
                 let text = format!(
                     "Buddy was not updated. {why}.\n\nThis installs the newest one, in a terminal:\n{NPX}"
@@ -157,15 +178,45 @@ fn replace(app: &AppHandle, updater: Updater, newest: Version, program: Option<P
     });
 }
 
+/// Has others update what is theirs, while the pet can be used as always. Then says what came of it.
+fn update_rest(app: &AppHandle, newest: Version, parts: Vec<Part>) {
+    // At once, so that no second click comes in between.
+    if let Some(&first) = parts.first() {
+        set(app, Step::Rest(first));
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        let (program, env) = program(&app);
+        let home = env::home_dir();
+        let wanted = Wanted {
+            newest,
+            program: program.as_ref(),
+            home: home.as_deref(),
+            env: &env,
+        };
+        let report = rest::run(&parts, &wanted, |event| match event {
+            Event::Begins(part) => on_main(&app, move |app| set(app, Step::Rest(part))),
+            // The stream still comes from the old one.
+            Event::Worked(Part::Program) => app.state::<Arc<Shared>>().request_restart(),
+            Event::Worked(Part::Mod) => {}
+        });
+        on_main(&app, move |app| show(app, report.answer(), newest, None));
+    });
+}
+
 /// Says something that is too much for the line beside the pet, and that no command mends.
 fn note(app: &AppHandle, text: &str) {
     set(app, Step::Idle);
     app.dialog().message(text).title("Buddy").show(|_| {});
 }
 
-/// Says what came of an update, once the supervisor has looked for `buddy`.
+/// Says what came of an update, once the supervisor has looked for `buddy`, and goes on with the rest of it.
 pub fn greet(app: &AppHandle) {
-    let is_updated = app.state::<Arc<Shared>>().lock().update.is_updated.take();
+    let (is_updated, agreed) = {
+        let shared = app.state::<Arc<Shared>>();
+        let update = &mut shared.lock().update;
+        (update.is_updated.take(), update.agreed.take())
+    };
     match is_updated {
         None => {}
         Some(false) => on_main(app, |app| {
@@ -177,16 +228,24 @@ pub fn greet(app: &AppHandle) {
         Some(true) => {
             let app = app.clone();
             thread::spawn(move || {
-                let program = program(&app);
-                thread::sleep(GREETING);
+                let (program, env) = program(&app);
                 let home = env::home_dir();
-                let older =
-                    update::older_program(Version::own(), program.as_ref(), home.as_deref());
-                on_main(&app, move |app| match older {
+                let own = Version::own();
+                let next = update::next(
+                    own,
+                    program.as_ref(),
+                    home.as_deref(),
+                    agreed.as_deref(),
+                    || rest::has_mod(&env),
+                );
+                // By then, the new app has also shown that it runs, and the old one does not come back.
+                thread::sleep(GREETING);
+                on_main(&app, move |app| match next {
                     // The user has clicked meanwhile.
                     _ if !matches!(step(app), Step::Updated(_)) => {}
-                    Some(answer) => show(app, answer, Version::own(), None),
-                    None => set(app, Step::Idle),
+                    Next::Update(parts) => update_rest(app, own, parts),
+                    Next::Show(answer) => show(app, answer, own, None),
+                    Next::Nothing => set(app, Step::Idle),
                 });
             });
         }

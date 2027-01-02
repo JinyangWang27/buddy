@@ -73,12 +73,21 @@ jobs:
         env:
           BUDDY_PICTURES: ${{ github.workspace }}/pictures
         run: mkdir pictures && bash desktop/tests/key.sh desktop/target/debug/bundle/macos/Buddy.app/Contents/MacOS/buddy-desktop target/debug/buddy
+      # The new app knows its own version, so it is a build of its own. Only the two packages of the pet are built anew.
+      - name: Build the pet as a later version
+        if: matrix.os == 'macos-latest'
+        working-directory: desktop
+        run: |
+          sed -i '' 's/^version = .*/version = "99.0.0"/' Cargo.toml
+          cargo build -p buddy-desktop
+          cp target/debug/buddy-desktop "$RUNNER_TEMP/buddy-desktop-later"
+          git checkout --quiet Cargo.toml Cargo.lock
       - name: Update the app by a click
         if: matrix.os == 'macos-latest'
-        timeout-minutes: 8
+        timeout-minutes: 12
         env:
           BUDDY_PICTURES: ${{ github.workspace }}/pictures
-        run: bash desktop/tests/update.sh desktop/target/debug/bundle/macos/Buddy.app target/debug/buddy
+        run: bash desktop/tests/update.sh desktop/target/debug/bundle/macos/Buddy.app target/debug/buddy "$RUNNER_TEMP/buddy-desktop-later"
       - name: Keep the pictures of the screen
         if: ${{ !cancelled() && matrix.os == 'macos-latest' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

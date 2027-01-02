@@ -22,7 +22,7 @@ use buddy_desktop_core::start;
 use buddy_desktop_core::status::{Answered, LastAsked};
 use buddy_desktop_core::stream::Stream;
 use buddy_desktop_core::switch::{Question, Switch};
-use buddy_desktop_core::update::{Step, Version};
+use buddy_desktop_core::update::{Part, Step, Version, left};
 use tauri::ipc::Channel;
 
 /// The labels of the two windows, as in `tauri.conf.json`. That of the pet is there from the start and always. The one
@@ -43,6 +43,8 @@ pub struct Shared {
     pub asked: AtomicU64,
     /// Where the pet stands, apart from the settings, which the user edits.
     pub spot_file: PathBuf,
+    /// What an update leaves for the new app.
+    pub left_file: PathBuf,
     /// The view is about to be sent anyway.
     pub is_publishing: AtomicBool,
     /// The menu is open at the pointer.
@@ -176,6 +178,8 @@ pub struct Update {
     pub step: Step,
     /// Whether an update worked that has just started the app. Told once.
     pub is_updated: Option<bool>,
+    /// What the user has agreed to have updated beside the app. `None` if the old one has not said it.
+    pub agreed: Option<Vec<Part>>,
 }
 
 /// What `buddy status` says.
@@ -212,6 +216,9 @@ impl Shared {
     pub fn new(settings_file: PathBuf, spot_file: PathBuf) -> Self {
         let args: Vec<_> = env::args().collect();
         let is_updated = start::came_of(&args);
+        let left_file = spot_file.with_file_name(left::NAME);
+        // At any start: what is left from an update that did not come about must not wait for the next one.
+        let agreed = left::take(&left_file, Version::own());
         Self {
             inner: Mutex::new(Inner {
                 stream: Stream::new(0, Instant::now()),
@@ -241,6 +248,7 @@ impl Shared {
                         _ => Step::Idle,
                     },
                     is_updated,
+                    agreed,
                 },
                 status: Status::default(),
                 note: Note::default(),
@@ -248,6 +256,7 @@ impl Shared {
             restart: AtomicBool::new(false),
             asked: AtomicU64::new(0),
             spot_file,
+            left_file,
             is_publishing: AtomicBool::new(false),
             has_menu: AtomicBool::new(false),
             is_note_wanted: AtomicBool::new(false),

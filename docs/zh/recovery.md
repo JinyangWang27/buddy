@@ -233,6 +233,8 @@ VS Code 和移动应用始终只显示一行文字。
 
 ## 更新
 
+**如果你有[桌面宠物](desktop.md)**，点它菜单里的 `Check for updates…`（检查更新…），一次就能更新宠物、程序和 mod。它在各个系统上做什么、把什么留给你，见[更新](desktop.md#updates)。手动更新时，每一部分各有自己的命令。
+
 **程序**：当初怎么安装的，就怎么更新。`which buddy` 会告诉你它在哪里：
 
 | 安装方式 | 通常的位置 | 更新 |
@@ -251,7 +253,7 @@ claude plugin update buddy@buddy
 
 然后重启打开的会话和 `buddy watch`。由 0.5.0 及更早版本打开的[窄条](https://github.com/JinyangWang27/buddy/blob/main/docs/agent-integration.md#the-strip)，会在它的会话结束后关闭，也可以按 `q` 关闭。你的数据不受影响。如果程序的路径变了，再运行一次 `buddy connect`。**在 Linux 上用 Homebrew 时，每次升级之后都要这样做**，因为钩子里写的是某个版本的文件夹。在你这样做之前，一旦 Homebrew 删除了旧版本，钩子就什么都不做。钩子改动之后，Codex 和 Hermes 会重新询问你。在 macOS 上，钩子里写的是 Homebrew 一直保留的链接。
 
-**[桌面宠物](desktop.md#install)**：不管当初是怎么安装的，都用 `npx buddy-pet@latest` 更新。Homebrew 和 cargo 不会更新它。从 0.6.0 起，在 Mac 上点一下它菜单里的 [`Check for updates…`](desktop.md#updates)（检查更新）就能更新，`~/.local/bin` 里如果有 `buddy`，也会一起更新。在 Linux 和 Windows 上，这个菜单项会给出要运行的命令。没有 Node.js 的话，用[手动安装的命令](desktop.md#without-nodejs)，换成新版本。
+**[桌面宠物](desktop.md#install)**：不管当初是怎么安装的，都用 `npx buddy-pet@latest` 更新。Homebrew 和 cargo 不会更新它。从 0.6.0 起，在 Mac 上也可以用它的菜单更新；在 Linux 和 Windows 上，菜单会给出要运行的命令。没有 Node.js 的话，用[手动安装的命令](desktop.md#without-nodejs)，换成新版本。
 
 ## 装了两份
 
