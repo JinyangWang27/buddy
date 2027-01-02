@@ -27,7 +27,7 @@ Claude Code 的每个配置目录都要单独安装。想不安装就试用一�
 
 ## 更新 mod
 
-mod 没有自己的版本号，所以这个仓库的每次提交都算一个新版本。Claude Code 不会自动获取，除非你在 `/plugin` 里为这个插件市场打开自动更新。手动更新：
+mod 没有自己的版本号，所以这个仓库的每次提交都算一个新版本。Claude Code 不会自动获取，除非你在 `/plugin` 里为这个插件市场打开自动更新。[桌面宠物](desktop.md#updates)菜单里的 `Check for updates…`（检查更新…）会把它和程序一起更新，前提是它是为你这个用户安装的，而不是只为某个项目，并且在默认的配置目录里。手动更新适用于任何配置目录：
 
 ```sh
 claude plugin marketplace update buddy

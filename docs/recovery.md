@@ -233,6 +233,8 @@ Your shell or the hooks may start another `buddy` than you think.
 
 ## Update
 
+**With the [desktop pet](../desktop/README.md)**, `Check for updates…` in its menu updates the pet, the program and the mod by one click. [Updates](../desktop/README.md#updates) says what it does on each system, and what it leaves to you. By hand, each has its command.
+
 **The program**, in the way you installed it. `which buddy` says where it is:
 
 | Installed with | Usually at | Update |
@@ -251,7 +253,7 @@ claude plugin update buddy@buddy
 
 Then restart open sessions and `buddy watch`. A [strip](agent-integration.md#the-strip) that a version up to 0.5.0 opened closes after its sessions, or with `q`. Your data stays. If the program is now at another path, run `buddy connect` again. **With Homebrew on Linux, that is so after each upgrade**, because the hooks name the folder of one version. Until then, they do nothing once Homebrew has removed the old one. Codex and Hermes ask you about changed hooks again. On macOS, they name the link that Homebrew keeps.
 
-**[The desktop pet](../desktop/README.md#install)** is updated by `npx buddy-pet@latest`, whichever way it was installed. Homebrew and cargo do not update it. From 0.6.0 on, [`Check for updates…`](../desktop/README.md#updates) in its menu does it by a click on a Mac, together with a `buddy` in `~/.local/bin`. On Linux and Windows, that gives you the command. Without Node.js, take [the commands by hand](../desktop/README.md#without-nodejs) with the new version.
+**[The desktop pet](../desktop/README.md#install)** is updated by `npx buddy-pet@latest`, whichever way it was installed. Homebrew and cargo do not update it. On a Mac, its menu does it too from 0.6.0 on, and on Linux and Windows it gives you the command. Without Node.js, take [the commands by hand](../desktop/README.md#without-nodejs) with the new version.
 
 ## Two installs
 

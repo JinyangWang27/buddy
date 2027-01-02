@@ -1,6 +1,6 @@
 # 034 — The pet on the desktop updates itself on a click
 
-**Status** Accepted. Extends [decision 020](020-the-pet-on-the-desktop.md), [025](025-downloads-of-the-desktop-pet.md) and [031](031-signing-the-desktop-pet-for-macos.md). The first release that can update itself is 0.6.0, so the first update by a click is to the one after it.
+**Status** Accepted. Extends [decision 020](020-the-pet-on-the-desktop.md), [025](025-downloads-of-the-desktop-pet.md) and [031](031-signing-the-desktop-pet-for-macos.md). The first release that can update itself is 0.6.0, so the first update by a click is to the one after it. [Decision 043](043-one-click-for-all-three.md) adds the program from cargo or Homebrew and the mod in Claude Code to the same click.
 
 Until now, only a terminal updated the pet, and nothing said that there was something new. Most who got it from a friend, with npx, never look at the repository.
 
@@ -16,7 +16,7 @@ Until now, only a terminal updated the pet, and nothing said that there was some
 - **One question to GitHub**, for the page `/releases/latest`, which leads to the newest release. If that is newer, a second one asks whether its files are there. GitHub learns what any visitor of the page tells, the address of the device and the version of `curl`, and nothing about Buddy or its user.
 - **It asks with the `curl` of the system**, without what the user has set for their own. Tauri's updater and any library for such requests would bring a stack of their own for a handful of requests. macOS and Windows have `curl`, and the pet says so if a Linux does not.
 - **Both versions count.** The pet compares its own and that of the `buddy` it runs, because one can be new and the other old.
-- **The pet replaces only what a download brought**: itself, and `~/.local/bin/buddy`, where [npx](026-npm-package.md) and the commands of the README put it. For a `buddy` of Homebrew or cargo, it gives their command. Two owners of one file would be a mess at the next upgrade.
+- **The pet replaces only what a download brought**: itself, and `~/.local/bin/buddy`, where [npx](026-npm-package.md) and the commands of the README put it. For a `buddy` of Homebrew or cargo, it gives their command. Two owners of one file would be a mess at the next upgrade. By [decision 043](043-one-click-for-all-three.md#why-this-is-not-two-owners-of-one-file), it runs that command itself where it can, and they stay the owners.
 
 ## On a Mac, the app replaces itself
 

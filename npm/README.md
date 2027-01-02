@@ -33,7 +33,7 @@ npx buddy-pet@latest
 npx buddy-pet@latest remove
 ```
 
-The first replaces what is there, also while the pet runs. From 0.6.0 on, a Mac can do the same [by a click in the menu of the pet](https://github.com/JinyangWang27/buddy/blob/main/desktop/README.md#updates). The second lists what it will take away and asks. Before that, `buddy disconnect` takes its hooks out of your agents, which asks too, unless another `buddy` is there that needs them. The history and the level of your Buddy stay, and it says where.
+The first replaces what is there, also while the pet runs. From 0.6.0 on, a Mac can do the same [by a click in the menu of the pet](https://github.com/JinyangWang27/buddy/blob/main/desktop/README.md#updates). After 0.7.0, that click also updates a `buddy` from cargo or Homebrew and the mod in Claude Code. The second lists what it will take away and asks. Before that, `buddy disconnect` takes its hooks out of your agents, which asks too, unless another `buddy` is there that needs them. The history and the level of your Buddy stay, and it says where.
 
 `--yes` agrees to every question in advance, also to the hooks.
 

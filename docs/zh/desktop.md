@@ -127,7 +127,7 @@ sha256sum -c "$name.tar.gz.sha256" &&
 | 鼠标指向宠物 | 气泡里会显示最多五个漂流瓶的文字、有多少会话在工作、所有漂流瓶都打开后还有多少会话在等；如果有一部分日志读不了，还会显示 `some logs unread`（部分日志未读取）。 |
 | 点击 | 即 `buddy open --raise`：打开最紧急的漂流瓶，跳转到它的窗格，并把终端带到最前面。在 Mac 上，[其他终端](#the-jump-from-the-desktop)会来到最前面，但不会跳转。一分钟内再点一次，就会去下一个在等你的会话。双击算一次点击。[这个漂流瓶带来的 XP](progression.md#where-it-shows) 会从宠物身上升起，例如 `+5 XP`。如果你为那个会话[记过笔记](notes.md#a-note-that-comes-back)，它会显示在漂流瓶的文字下面，例如 `note: check the lock file too`（笔记：也检查一下锁文件），只占一行，不超过气泡的最大宽度。 |
 | 拖动 | 移动宠物。拖动时它悬在空中晃荡，落地时会被压扁一下。之后它就留在那块屏幕的那个位置，不管它的气泡或大小怎么变，重启后也一样。那块屏幕不在时，它站在主屏幕的右下角。 |
-| 菜单 | 如果有进化就绪，第一项是[下一次进化](#evolve-the-buddy)。接着是名字，[等级](progression.md#where-it-shows)和 XP，在等、已完成和在工作的会话数，[Claude Code 的限额](status-line.md#the-limits-of-claude-code)（如果你设置过），当前画的是哪只宠物以及原因，还有数据目录。再往下是[打开所有已完成的](#open-all-finished-bottles)、[记笔记](#take-a-note)、[前往会话](#go-to-a-session)、[更换宠物](#change-the-pet)、[形态](#evolve-the-buddy)、[重播](#evolve-the-buddy)、[隐藏](#on-and-off)、[提醒我](#reminders)、大小、[特效](#the-effects)、[在此设备上显示](#on-and-off)、登录时打开、[用快捷键前往下一个会话](#a-key-for-the-next-session)、[从 shell 读取 `BUDDY_HOME`](#settings)、设置、[检查更新](#updates)、重启和退出。 |
+| 菜单 | 如果有进化就绪，第一项是[下一次进化](#evolve-the-buddy)。接着是名字，[等级](progression.md#where-it-shows)和 XP，在等、已完成和在工作的会话数，[Claude Code 的限额](status-line.md#the-limits-of-claude-code)（如果你设置过），当前画的是哪只宠物以及原因，还有数据目录。再往下是[打开所有已完成的](#open-all-finished-bottles)、[记笔记](#take-a-note)、[前往会话](#go-to-a-session)、[更换宠物](#change-the-pet)、[形态](#evolve-the-buddy)、[重播](#evolve-the-buddy)、[隐藏](#on-and-off)、[提醒我](#reminders)、大小、[特效](#the-effects)、[在此设备上显示](#on-and-off)、登录时打开、[用快捷键前往下一个会话](#a-key-for-the-next-session)、[从 shell 读取 `BUDDY_HOME`](#settings)、设置、[检查更新](#updates)（宠物、程序和 mod）、重启和退出。 |
 
 如果系统设置了减弱动态效果，宠物就不会晃荡、跳跃或伸懒腰，点击得到的 XP 会显示但不上升，特效只留下光晕，迸发换成一次静止的闪光。宠物仍然会招手。
 
@@ -241,15 +241,30 @@ Buddy [进化](evolution.md#evolve)之后（等级从 10 级起允许进化）�
 
 ## 更新
 
-菜单里的 `Check for updates…`（检查更新…）会向 GitHub 查询最新的发行版。**只有你点它时才会查询**，而且不会把你或你的会话的任何信息告诉 GitHub。
+菜单里的 `Check for updates…`（检查更新…）会更新宠物、程序 `buddy` 和 [Claude Code 里的 mod](claude-code.md#update-the-mod)。它向 GitHub 查询最新的发行版，向 Claude Code 查询有没有安装 mod，然后列出它会更新什么。**只有你点它时才会查询，在你选择 `Update`（更新）之前什么都不会更新**。GitHub 不会得知你或你的会话的任何信息。
 
-- **在 Mac 上，点 `Update`（更新）就全部搞定**。宠物会下载新版本，检查它是否由同一位开发者签名并经过 Apple 公证，然后替换自己，片刻后回来。如果 `buddy` 在 `~/.local/bin` 里，也就是 npx 放它的地方，它也会一起更新。如果出了任何问题，宠物会告诉你，原来的应用会保留或恢复。
-- **在 Linux 和 Windows 上**，`Copy the command`（复制命令）会把 `npx buddy-pet@latest` 放进剪贴板，粘贴到终端里运行即可。发布后的几分钟内，它装上的可能仍是上一个版本。你自己构建的应用也可以用这条命令。你直接从下载文件夹打开的应用也可以，macOS 不允许那样的应用修改自己。npx 会把宠物放进 `~/Applications`，所以别处的副本请删掉。
-- **来自 Homebrew 或 cargo 的 `buddy`** 仍由它们管理。如果它版本较旧，宠物会给你更新它的命令。
+**Mac 上的宠物**：它会下载新版本，检查它是否由同一位开发者签名并经过 Apple 公证，然后替换自己，片刻后回来。如果出了任何问题，宠物会告诉你，原来的应用会保留或恢复。
+
+**程序**由当初安装它的工具来更新，期间你可以照常使用宠物：
+
+| 你的 `buddy` | 点击之后 |
+| --- | --- |
+| 在 `~/.local/bin` 里，也就是 npx 放它的地方 | 在 Mac 上，它和宠物一起更新。 |
+| 来自 cargo | `cargo install` 会编译新版本，需要几分钟。用 `--git` 或 `--path` 安装的，也会被它替换。 |
+| 来自 Homebrew | 运行 `brew upgrade buddy`。Homebrew 要在发布一段时间之后才有新版本。在那之前，宠物会说它仍是旧版本。 |
+| 在其他任何地方，或者是指向你自己构建的程序的链接 | 宠物会告诉你它版本较旧，但不会动它。 |
+
+- **mod** 只有在为你这个用户安装时才会更新，只为某个项目安装的不会。更新之后，在已打开的会话里输入 `/reload-plugins`。更新的是 Claude Code 默认配置目录里的那一个；如果启动宠物时设置了 `CLAUDE_CONFIG_DIR`，就是那个目录里的。其他目录请用[那些命令](claude-code.md#update-the-mod)。没有办法知道 mod 是不是旧的。所以当其他部分都是最新时，宠物会这样告诉你，并提供 `Update the mod`（更新 mod）。
+- **如果其中一个失败**，其他的会继续。宠物会说明原因，`Copy the command`（复制命令）会给你要输入的命令。
+- **如果你在此期间退出宠物**，cargo 会停下来，旧程序保留不变。Homebrew 和 Claude Code 可能仍会做完已经开始的步骤。再点一次，就会更新剩下的部分。
+- **在 Linux 和 Windows 上**，宠物不能替换自己。`Copy the command` 会把 `npx buddy-pet@latest` 放进剪贴板，粘贴到终端里运行即可。发布后的几分钟内，它装上的可能仍是上一个版本。宠物是最新版本之后，再点一次，就会像在 Mac 上那样更新程序和 mod。
+- **在 Linux 上用 Homebrew 时**，之后要再运行一次 `buddy connect`，因为钩子里写的是某一个版本的文件夹。
+- **在 Windows 上**，正在运行的程序不能被替换，所以宠物会给你 cargo 的命令。只有当 Claude Code 是 `claude.exe` 时，它才找得到 mod，从 npm 安装的不行。
+- **npx 的命令也适用于**你自己构建的应用，以及你直接从下载文件夹打开的应用，macOS 不允许后者修改自己。npx 会把宠物放进 `~/Applications`，所以别处的副本请删掉。
 - **刚发布时**，文件最多可能要等一小时才齐全。这时宠物会告诉你。
 - 这需要 `curl`，macOS 和 Windows 都自带。
 
-第一个带这项功能的发行版是 0.6.0。要从更旧的版本升级上来，再运行一次 `npx buddy-pet@latest`。宠物怎么判断新版本是真的，见[决策 034](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/034-updates-on-a-click.md)。
+第一个带这项功能的发行版是 0.6.0。要从更旧的版本升级上来，再运行一次 `npx buddy-pet@latest`。在 0.7.0 及更早版本里，点击只会更新宠物和 `~/.local/bin` 里的 `buddy`。宠物怎么判断新版本是真的，见[决策 034](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/034-updates-on-a-click.md)；其他部分会向谁查询，见[决策 043](https://github.com/JinyangWang27/buddy/blob/main/docs/decisions/043-one-click-for-all-three.md)。
 
 ## 在 Linux 上
 
