@@ -139,44 +139,14 @@ pub(super) fn store_days(
         tell(days.len())?;
     }
     let name = store.device_name(&device);
-    let mut stored = 0;
-    let mut failure = None;
-    let mut was_off = false;
-    for day in days {
-        let DayCount { agents, repeated } = match ccusage.day(count.version, day) {
-            Ok(day) => day,
-            // None of the others would do better.
-            Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::TimedOut) => {
-                failure = Some(e);
-                break;
-            }
-            Err(e) => {
-                failure.get_or_insert(e);
-                continue;
-            }
-        };
-        // Held until the day is written. Nothing that takes long happens meanwhile.
-        let locked = store
-            .lock_tokens(PATIENCE)
-            .and_then(|lock| Ok((lock, is_on(store)?)));
-        let _lock = match locked {
-            Ok((lock, true)) => lock,
-            Ok((_, false)) => {
-                was_off = true;
-                break;
-            }
-            Err(e) => {
-                failure = Some(e);
-                break;
-            }
-        };
-        let own = match own_days(&mut reader, &device) {
-            Ok(own) => own,
-            Err(e) => {
-                failure = Some(e);
-                break;
-            }
-        };
+    // Under one lock until the day is written. Nothing that takes long happens meanwhile.
+    let mut write = |day: Date, count_of_day: DayCount| -> io::Result<Written> {
+        let _lock = store.lock_tokens(PATIENCE)?;
+        if !is_on(store)? {
+            return Ok(Written::IsOff);
+        }
+        let own = own_days(&mut reader, &device)?;
+        let DayCount { agents, repeated } = count_of_day;
         let events = agents.into_iter().filter(|used| used.total > 0);
         let events = events.filter_map(|used| {
             let may_repeat = may_repeat(&used) || repeated.contains(&used.agent);
@@ -194,12 +164,39 @@ pub(super) fn store_days(
             own.is_due(&event, may_repeat).then_some(event)
         });
         let events: Vec<_> = events.collect();
-        if !events.is_empty() {
-            if let Err(e) = store.append_all(&device, &events) {
+        if events.is_empty() {
+            return Ok(Written::Nothing);
+        }
+        store.append_all(&device, &events)?;
+        Ok(Written::Day)
+    };
+    let mut stored = 0;
+    let mut failure = None;
+    let mut was_off = false;
+    for day in days {
+        let count_of_day = match ccusage.day(count.version, day) {
+            Ok(count) => count,
+            // None of the others would do better.
+            Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::TimedOut) => {
                 failure = Some(e);
                 break;
             }
-            stored += 1;
+            Err(e) => {
+                failure.get_or_insert(e);
+                continue;
+            }
+        };
+        match write(day, count_of_day) {
+            Ok(Written::Day) => stored += 1,
+            Ok(Written::Nothing) => {}
+            Ok(Written::IsOff) => {
+                was_off = true;
+                break;
+            }
+            Err(e) => {
+                failure = Some(e);
+                break;
+            }
         }
     }
     if stored > 0 {
@@ -218,6 +215,15 @@ pub(super) fn store_days(
         store.turn_tokens_on(&serde_json::to_vec(&switch)?)?;
     }
     Ok(stored)
+}
+
+/// What came of one day.
+enum Written {
+    Day,
+    /// Another call has stored it, or it may not take the place of what is there.
+    Nothing,
+    /// The user has turned it off meanwhile.
+    IsOff,
 }
 
 /// What this device has recorded so far. Only that tells what is due, so a log of another device may be unreadable.

@@ -991,6 +991,34 @@ fn a_log_or_a_switch_that_is_something_else_is_named() {
     }
 }
 
+/// The log can become unreadable while ccusage is asked. A day that is there already could then be stored again.
+#[cfg(unix)]
+#[test]
+fn a_log_that_cannot_be_read_any_more_gets_no_day() {
+    let device = Device::new();
+    let days: [(&str, &[Session]); 2] = [
+        ("2026-12-30", &[("x", 500, 60)]),
+        ("2026-12-31", &[("x", 700, 60)]),
+    ];
+    device.knows("20.1.8", &days);
+    fs::create_dir_all(device.path("home/buddy")).unwrap();
+    fs::write(device.path("home/buddy/tokens.json"), "{}").unwrap();
+    // While it asks for the second day.
+    let hide =
+        r#"log=$(echo "$dir"/home/buddy/events/*); /bin/mv "$log" "$dir/kept"; /bin/mkdir "$log""#;
+    let hook = device.path("day-2026-12-31.sh");
+    fs::write(&hook, hide).unwrap();
+    let output = device.run(&["--json"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        error.contains("no day was stored: cannot read the event log"),
+        "{error}"
+    );
+    let kept = fs::read_to_string(device.path("kept")).unwrap();
+    assert_eq!(kept.lines().count(), 1);
+}
+
 /// An answer about another day would be stored under the wrong one.
 #[test]
 fn an_answer_about_another_day_is_not_stored() {
