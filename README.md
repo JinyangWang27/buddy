@@ -62,7 +62,7 @@ On macOS, with Apple silicon or Intel:
 <!-- x-release-please-start-version -->
 
 ```sh
-version=0.7.0
+version=0.8.0
 target=$(uname -m | sed s/arm64/aarch64/)-apple-darwin
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz.sha256"
@@ -75,7 +75,7 @@ shasum -a 256 -c "buddy-$version-$target.tar.gz.sha256" &&
 On Linux, with x86-64 or 64-bit ARM:
 
 ```sh
-version=0.7.0
+version=0.8.0
 target=$(uname -m)-unknown-linux-musl
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz"
 curl -fLO "https://github.com/JinyangWang27/buddy/releases/download/v$version/buddy-$version-$target.tar.gz.sha256"
