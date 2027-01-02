@@ -22,8 +22,8 @@ use super::{Adapter, PaneOf, Report};
 /// that a plan waits. Except for the plan, the event is written by then. Hooks that run at once queue up, and each
 /// needs a few milliseconds, or some ten on a slow machine. The agent waits for the hook, so this must end. A Codex
 /// hook may wait twice, search for a second and, on macOS, look for its app for another. A Claude Code hook may wait
-/// twice, or three times at a prompt, and one of Copilot twice at a plan, and look for its app. It has to stay below the timeout in its
-/// entry, which is five seconds, or three for hooks that need neither.
+/// twice, or three times at a prompt, and one of Copilot twice at a plan, and look for its app. It has to stay below the
+/// timeout in its entry, which is five seconds, or three for hooks that need neither.
 const PATIENCE: Duration = Duration::from_secs(1);
 
 /// Records at most one event, and what belongs to it. `tell` gets what went wrong without ending this.

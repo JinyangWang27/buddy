@@ -16,7 +16,7 @@ use tauri::{AppHandle, Manager, Webview, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::present::{self, tell};
-use crate::state::{NOTE, Shared};
+use crate::state::{NOTE, PET, Shared};
 use crate::threads::{on_main, run_buddy};
 use crate::{desk, platform};
 
@@ -157,6 +157,7 @@ async fn pick_folder(app: &AppHandle) -> Result<Option<PathBuf>, String> {
             return;
         };
         let app = app.clone();
+        keep_pet_on_top(&app, false);
         let dialog = app.dialog().file().set_title("Add a folder");
         // Without a window of its own, macOS would hang the dialog on any other one, such as the pet.
         dialog.set_parent(&window).pick_folder(move |folder| {
@@ -164,6 +165,7 @@ async fn pick_folder(app: &AppHandle) -> Result<Option<PathBuf>, String> {
             // The user is in the dialog until then, so the window takes the keyboard from no other app. One that they have
             // closed meanwhile stays closed.
             on_main(&app, |app| {
+                keep_pet_on_top(app, true);
                 if let Some(window) = app.get_webview_window(NOTE).filter(|_| is_open(app)) {
                     give_keyboard(&window);
                 }
@@ -173,8 +175,16 @@ async fn pick_folder(app: &AppHandle) -> Result<Option<PathBuf>, String> {
     result.recv().await.map_or_else(ended, Ok)
 }
 
-/// Runs `buddy note` with this text, for this session or this folder if there is one. Once that worked, the window goes. If it did not,
-/// the window stays and its page shows the reason. What the pet tells is a rule of the core.
+/// The window for a note opens beside the pet, and the dialog on it is larger. So a pet on top would cover the buttons of
+/// the dialog, and take the clicks on them.
+fn keep_pet_on_top(app: &AppHandle, is_on_top: bool) {
+    if let Some(pet) = app.get_webview_window(PET) {
+        let _ = pet.set_always_on_top(is_on_top);
+    }
+}
+
+/// Runs `buddy note` with this text, for this session or this folder if there is one. Once that worked, the window goes. If
+/// it did not, the window stays and its page shows the reason. What the pet tells is a rule of the core.
 pub async fn save(
     app: &AppHandle,
     text: String,
