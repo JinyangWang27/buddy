@@ -418,26 +418,28 @@ fn read(answer: &[u8]) -> Result<Vec<Day>, String> {
             return Err(format!("the agents do not add up to the total of {date}"));
         }
         for used in &mut agents {
-            let sessions = || report.session.iter().filter(|s| s.agent == used.agent);
-            // It gives a session of Qwen Code as a whole on its last day, and then they do not.
-            if sum(sessions().map(|session| session.total)) == Some(used.total) {
-                for session in sessions() {
-                    let parts = session.parts.sum().ok_or("a number is too large")?;
-                    let last = session
-                        .metadata
-                        .as_ref()
-                        .and_then(|m| m.last_activity.as_deref());
-                    let [tokens, reach] = [session.total.max(parts), reach(last, date)];
-                    let own = used.sessions.entry(key(&session.period));
-                    let own = own.or_insert(SessionUse { tokens: 0, reach });
-                    // Two with one key cannot be told apart, and count as one.
-                    own.tokens = own.tokens.saturating_add(tokens);
-                    own.reach = own.reach.max(reach);
-                }
-            }
-            let parts = used.parts.sum();
+            let parts = used.parts.sum().ok_or("a number is too large")?;
             // For Codex, the total is what a session says, and that can be less.
-            used.total = used.total.max(parts.ok_or("a number is too large")?);
+            let is_by_parts = parts > used.total;
+            used.total = used.total.max(parts);
+            // The sessions count in the same way, or they would not add up to the day.
+            let tokens = |session: &Session| match is_by_parts {
+                true => session.parts.sum(),
+                false => Some(session.total),
+            };
+            let sessions = || report.session.iter().filter(|s| s.agent == used.agent);
+            let counts: Option<Vec<_>> = sessions().map(tokens).collect();
+            // It gives a session of Qwen Code as a whole on its last day, and then they do not.
+            let counts = counts.filter(|counts| sum(counts.iter().copied()) == Some(used.total));
+            for (session, tokens) in sessions().zip(counts.unwrap_or_default()) {
+                let last = session.metadata.as_ref();
+                let reach = reach(last.and_then(|m| m.last_activity.as_deref()), date);
+                let own = used.sessions.entry(key(&session.period));
+                let own = own.or_insert(SessionUse { tokens: 0, reach });
+                // Two with one key cannot be told apart, and count as one.
+                own.tokens = own.tokens.saturating_add(tokens);
+                own.reach = own.reach.max(reach);
+            }
             let models: Option<Vec<_>> = used.models.iter().map(|used| used.parts.sum()).collect();
             if models
                 .and_then(sum)
@@ -608,9 +610,6 @@ mod tests {
         ] {
             assert_eq!(codex(change), [(third.clone(), used(6_200, 0))].into());
         }
-        // Of a session, the higher one of its total and its parts counts.
-        let parts: fn(&mut Value) = |s| s["cacheReadTokens"] = json!(1_000_000);
-        assert!(codex(parts)[&third].tokens > 1_000_000);
         // Two with one name count as one.
         let mut twice = answer.clone();
         let sessions = twice["session"].as_array_mut().unwrap();
@@ -622,6 +621,38 @@ mod tests {
         // It gives a session of Qwen Code as a whole on its last day, also with what was used on others.
         assert!(codex(|s| s["totalTokens"] = json!(6_201)).is_empty());
         assert!(codex(|s| s["agent"] = json!("other")).is_empty());
+    }
+
+    /// What is stored of a day is the sum of its sessions, and what is shown of it is its total.
+    #[test]
+    fn the_sessions_always_add_up_to_the_day() {
+        for (sessions, expected) in [
+            // The total and the sum of the parts of each.
+            ([(100, 200), (200, 100)], [100, 200]),
+            ([(100, 200), (200, 110)], [200, 110]),
+            ([(100, 200), (210, 100)], [100, 210]),
+            ([(100, 200), (200, 200)], [200, 200]),
+            ([(200, 100), (200, 200)], [200, 200]),
+        ] {
+            let total: u64 = sessions.iter().map(|(total, _)| total).sum();
+            let parts: u64 = sessions.iter().map(|(_, parts)| parts).sum();
+            let tokens = |(total, parts): (u64, u64)| json!({"inputTokens": parts, "outputTokens": 0, "cacheCreationTokens": 0, "cacheReadTokens": 0, "totalTokens": total});
+            let mut agent = tokens((total, parts));
+            agent["agent"] = json!("codex");
+            agent["modelBreakdowns"] = json!([]);
+            let mut named = sessions.map(tokens);
+            for (session, name) in named.iter_mut().zip(["x", "y"]) {
+                session["agent"] = json!("codex");
+                session["period"] = json!(name);
+            }
+            let answer = json!({"daily": [{"period": "2026-12-31", "agents": [agent], "totalTokens": total}], "session": named, "totals": {"totalTokens": total}});
+            let day = read(answer.to_string().as_bytes()).unwrap().remove(0);
+            let used = &day.agents[0];
+            assert_eq!(used.total, total.max(parts), "{sessions:?}");
+            let of = ["x", "y"].map(|name| used.sessions[&key(name)].tokens);
+            assert_eq!(of, expected, "{sessions:?}");
+            assert_eq!(of.iter().sum::<u64>(), used.total, "{sessions:?}");
+        }
     }
 
     #[test]
