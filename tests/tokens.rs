@@ -720,6 +720,14 @@ fn a_day_that_is_not_over_counts_and_is_not_stored() {
         text.contains("\nNothing is stored yet. A day is stored once it is over, in UTC."),
         "{text}"
     );
+
+    device.install(VERSION, NOTHING);
+    let text = device.said(&[]);
+    assert!(
+        text.starts_with("No tokens are stored yet, and none were found today."),
+        "{text}"
+    );
+    assert_eq!(device.lifetime()["first_day"], Value::Null);
 }
 
 /// Their sessions may be gone before the faulty one can be counted.
@@ -896,5 +904,80 @@ fn nothing_is_stored_while_the_log_may_lack_days_that_were_sent() {
     fs::create_dir(data.join("events/00000000-0000-4000-8000-00000000000b.jsonl")).unwrap();
     let output = device.run(&[]);
     assert!(output.status.success(), "{output:?}");
+    assert_eq!(device.records().len(), 4);
+}
+
+/// Nothing can be told from a log that cannot be read, and what is there stays as it is.
+#[test]
+fn a_log_or_a_switch_that_is_something_else_is_named() {
+    let device = Device::new();
+    device.install_with_days();
+    device.said(&["on", "--yes"]);
+    let data = device.path("home/buddy");
+    let id = fs::read_to_string(data.join("device-id")).unwrap();
+    let log = data.join(format!("events/{id}.jsonl"));
+    let kept = data.join("kept");
+    fs::rename(&log, &kept).unwrap();
+    fs::create_dir(&log).unwrap();
+    let output = device.run(&[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        error.contains("no day was stored: cannot read the event log"),
+        "{error}"
+    );
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        said.starts_with("Tokens in the sessions that your agents still keep"),
+        "{said}"
+    );
+    fs::remove_dir(&log).unwrap();
+    fs::rename(&kept, &log).unwrap();
+    assert_eq!(device.lifetime()["all"]["total"], 86_287);
+
+    let switch = data.join("tokens.json");
+    fs::remove_file(&switch).unwrap();
+    fs::create_dir(&switch).unwrap();
+    for args in [&["off"][..], &[]] {
+        let output = device.run(args);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            error.contains("cannot replace tokens.json in the data directory"),
+            "{error}"
+        );
+    }
+}
+
+/// An answer about another day would be stored under the wrong one.
+#[test]
+fn an_answer_about_another_day_is_not_stored() {
+    let device = Device::new();
+    device.install_with_days();
+    fs::write(device.path("day-2026-12-30.json"), DAYS[1].1).unwrap();
+    let output = device.run(&["on", "--yes"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(error.contains("it is about another day"), "{error}");
+    let days: Vec<_> = device.records().iter().map(|r| r["day"].clone()).collect();
+    assert_eq!(days, ["2026-12-31", "2026-12-31", "2027-01-01"]);
+}
+
+/// What is done stays, and the next call goes on.
+#[cfg(unix)]
+#[test]
+fn a_signal_stops_the_storing_after_whole_days() {
+    let device = Device::new();
+    device.install_with_days();
+    // Ctrl-C reaches Buddy alone, which is the parent of ccusage.
+    let interrupt = device.path("day-2026-12-31.sh");
+    fs::write(&interrupt, "kill -INT $PPID; /bin/sleep 30").unwrap();
+    let output = device.run(&["on", "--yes"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(error.contains("stopped by a signal"), "{error}");
+    assert_eq!(device.records().len(), 1);
+    fs::remove_file(&interrupt).unwrap();
+    assert_eq!(device.lifetime()["all"]["total"], 86_287);
     assert_eq!(device.records().len(), 4);
 }
