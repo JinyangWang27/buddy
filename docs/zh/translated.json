@@ -17,7 +17,7 @@
   },
   "features": {
     "what-else-it-does": "512ab2723487",
-    "commands": "11f4fb5465f7",
+    "commands": "3ab7472f64ec",
     "notes": "811c97f4fc66",
     "on-several-devices": "a192a968914d",
     "your-own-pet": "1b47baa879eb",
@@ -68,7 +68,7 @@
     "connect-hermes-agent": "315f3b0bc4f2",
     "the-pane-of-a-hermes-session": "67d70b04ed41",
     "known-limits-of-hermes-agent": "59fdd557f56e",
-    "what-is-stored": "ce50d01acdfd",
+    "what-is-stored": "f2bb1a08695a",
     "several-sessions": "868257e6dde5",
     "name-your-sessions": "79e9b1dbc060"
   },
@@ -125,7 +125,7 @@
   },
   "progression": {
     "progression": "84e941e6628f",
-    "what-earns-xp": "2e917bfef252",
+    "what-earns-xp": "33014fba63bb",
     "rule-set-2": "5c27f36bff73",
     "level": "116c3b41112d",
     "what-a-level-unlocks": "2d395612eeb0",
@@ -152,12 +152,15 @@
     "limits": "9fbc9d31c78a"
   },
   "tokens": {
-    "tokens": "1602d10c3c1b",
+    "tokens": "9d55f4ab86b1",
     "set-it-up": "40fa1fb2925c",
-    "what-it-shows": "fc395568eefd",
-    "when-there-is-no-answer": "fb1ddc21065e",
-    "what-is-read-and-what-leaves-the-device": "513cd3d1526f",
-    "for-programs": "1ce5610c99d6"
+    "what-it-shows": "0f2c36c0ea90",
+    "a-lifetime-of-tokens": "2679eb402a35",
+    "how-it-adds-up": "814884deccfa",
+    "what-stays-an-estimate": "660a068a355d",
+    "when-there-is-no-answer": "09debabd215f",
+    "what-is-read-and-what-leaves-the-device": "9a548412ddb7",
+    "for-programs": "b3238ecf914a"
   },
   "sync": {
     "sync": "4f9960a338d6",
@@ -165,7 +168,7 @@
     "use-a-git-repository": "a8797832656a",
     "syncing-by-itself": "6e1b50cb0a55",
     "what-buddy-sync-status-shows": "364fa33f233d",
-    "what-syncs": "8ecc7444dcef",
+    "what-syncs": "68f0c7bbf41c",
     "why-copying-files-is-safe": "48c520c9de3a",
     "labels": "93eea16118fb",
     "a-species-that-another-device-does-not-know": "6ff1ad5d8085"

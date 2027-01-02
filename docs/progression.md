@@ -14,7 +14,7 @@ This is rule set 2. [Rule set 1](#the-earlier-rule-set) had no limits.
 | Request answered | A session records `needs_you`, and its next event is `working` or `finished`. If it is `ended`, nothing is earned. There is a [limit for each day](#rule-set-2). | 15 |
 | Bottle opened | An `opened` event names a `finished` or `needs_you` event in the logs, and the turn or the answer that this stands for counted. Each of them counts one bottle, however often and on whichever device it was opened. | 5 |
 
-- `working` events earn nothing. Time and tokens carry no reward.
+- `working` events earn nothing. Time and tokens carry no reward, also if [their counts are in the logs](tokens.md#a-lifetime-of-tokens).
 - There is no penalty for being away.
 - An `opened` event is no step of the session it names. It never stands between two events of that session.
 - The order of a session's events is their position in the log of its device. The times in them decide only about the length of a turn and the day.
