@@ -89,6 +89,7 @@ fn program(app: &AppHandle) -> (Option<Program>, Vec<(OsString, OsString)>) {
 fn show(app: &AppHandle, answer: Answer<Updater>, newest: Version, program: Option<Program>) {
     match answer {
         Answer::Tell(text) => finish(app, &text),
+        Answer::Note(text) => note(app, &text),
         Answer::Ask { text, offer } => ask(app, &text, offer.title(), move |app| match offer {
             Offer::Copy(command) => copy(app, &command),
             Offer::Update(updater, parts) => replace(app, updater, newest, program, parts),

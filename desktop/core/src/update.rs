@@ -120,7 +120,7 @@ const WAYS: &[Way] = &[
         tool: "cargo",
         args: &["install", "buddy-cli", "--version", NEWEST, "--locked"],
         env: &[("CARGO_TERM_COLOR", "never")],
-        takes: ", which takes some minutes",
+        takes: " from crates.io, which takes some minutes",
         stays: "Maybe cargo is set to install into another folder",
     },
     Way {
@@ -275,6 +275,8 @@ impl Here<'_> {
 pub enum Answer<U> {
     /// Nothing to do, or nothing the pet can help with.
     Tell(String),
+    /// Something that the user has to do now, and would miss in a line that goes by itself.
+    Note(String),
     /// Something can be updated.
     Ask { text: String, offer: Offer<U> },
 }
@@ -526,7 +528,7 @@ mod tests {
             home: Some(home),
         };
         match answer(version("0.7.0"), &here, can_update.then_some(())) {
-            Answer::Tell(text) => (text, None),
+            Answer::Tell(text) | Answer::Note(text) => (text, None),
             Answer::Ask { text, offer } => (text, Some(offer)),
         }
     }
@@ -652,7 +654,7 @@ mod tests {
             text,
             "Buddy 0.7.0 is out. You have 0.6.0.\n\nThis updates:\n\
              • the pet, which will be gone for a moment and then come back\n\
-             • the program buddy, with cargo, which takes some minutes\n\
+             • the program buddy, with cargo from crates.io, which takes some minutes\n\
              • the mod in Claude Code"
         );
         let both = vec![Part::Program, Part::Mod];
@@ -662,7 +664,7 @@ mod tests {
             text,
             "The pet is up to date, but the program buddy is still 0.6.0, and 0.7.0 is out.\n\n\
              This updates:\n\
-             • the program buddy, with cargo, which takes some minutes\n\
+             • the program buddy, with cargo from crates.io, which takes some minutes\n\
              • the mod in Claude Code"
         );
         let offer = offer.unwrap();

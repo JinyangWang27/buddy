@@ -200,7 +200,7 @@ fn reason(finished: &Finished) -> Option<String> {
 }
 
 impl Report {
-    /// One line if all of it worked. Otherwise what did not and why, with the commands that do it by hand.
+    /// One line if all of it worked and the hooks still do. Otherwise what did not and why, with the commands that do it by hand.
     pub fn answer<U>(&self) -> Answer<U> {
         let worked = self.worked.iter().map(|part| match part {
             Part::Program if self.has_moved => format!(
@@ -211,6 +211,9 @@ impl Report {
             Part::Mod => "The mod is the newest now. Type /reload-plugins in open sessions of Claude Code".into(),
         });
         let worked = worked.collect::<Vec<_>>().join(". ");
+        if self.failed.is_empty() && self.has_moved {
+            return Answer::Note(format!("{worked}."));
+        }
         if self.failed.is_empty() {
             return Answer::Tell(worked);
         }
@@ -261,26 +264,24 @@ mod tests {
 
     #[test]
     fn one_line_says_what_was_updated() {
-        for (worked, has_moved, line) in [
-            (
-                &[Part::Program][..],
-                false,
-                "The program buddy is 0.9.0 now",
-            ),
-            (
-                &[Part::Program],
-                true,
-                "The program buddy is 0.9.0 now. Run buddy connect again, because the hooks name the folder of the old one",
-            ),
+        for (worked, line) in [
+            (&[Part::Program][..], "The program buddy is 0.9.0 now"),
             (
                 &[Part::Program, Part::Mod],
-                false,
                 "The program buddy is 0.9.0 now. The mod is the newest now. Type /reload-plugins in open sessions of Claude Code",
             ),
         ] {
-            let answer = report(worked, &[], has_moved).answer::<()>();
+            let answer = report(worked, &[], false).answer::<()>();
             assert_eq!(answer, Answer::Tell(line.into()));
         }
+    }
+
+    #[test]
+    fn hooks_that_need_the_user_are_told_in_a_window() {
+        let answer = report(&[Part::Program], &[], true).answer::<()>();
+        let text = "The program buddy is 0.9.0 now. Run buddy connect again, because the hooks name the folder of the \
+                    old one.";
+        assert_eq!(answer, Answer::Note(text.into()));
     }
 
     #[test]
@@ -427,7 +428,7 @@ mod with_programs {
                 env: &self.env,
             };
             match run_within([patience; 2], parts, &wanted, |_| {}).answer::<()>() {
-                Answer::Tell(text) => (text, None),
+                Answer::Tell(text) | Answer::Note(text) => (text, None),
                 Answer::Ask {
                     text,
                     offer: Offer::Copy(command),

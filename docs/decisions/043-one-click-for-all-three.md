@@ -12,7 +12,7 @@
 
 ## Decision
 
-1. **Still only a click asks, and one question names everything before anything is updated.** The pet asks GitHub for the newest release, `buddy` for its version, and Claude Code whether the mod is installed for the user. Then it lists what it would update, with who does it and that cargo takes some minutes.
+1. **Still only a click asks, and one question names everything before anything is updated.** The pet asks GitHub for the newest release, `buddy` for its version, and Claude Code whether the mod is installed for the user. Then it lists what it would update, with who does it and that cargo takes some minutes and brings the program from crates.io.
 2. **The pet goes first, and the new one has the rest updated.** So the part that takes long and can fail runs in the newest version, and nothing of it has to be undone if the new app does not start.
 3. **The old app leaves a file for the new one**, `update.json` beside the settings. It holds the version and the words `program` and `mod`, and never a command. Each start takes the file away first, and only the start by the update goes by it, if it is for its own version. Anything else in it counts as no file. An older pet leaves none, so the new one asks.
 4. **Who brought a program updates it.** For cargo, that is `cargo install buddy-cli --version … --locked`, and for Homebrew `brew upgrade buddy`. The pet starts them only if they then renew the very file that it runs: the one in `~/.cargo/bin`, or the link of Homebrew. It touches no other program, such as a link to a build of the user's own or the folder of one version in the settings. For these it says what the user can do, as before.
@@ -49,7 +49,7 @@ What these programs send by themselves is up to them and to how the user has set
 
 On Windows, Claude Code from npm is started by a script, `claude.cmd`. The pet does not look for that one, so it offers nothing for the mod there.
 
-With Homebrew on Linux, the hooks name the folder of one version. So the pet says that `buddy connect` has to run again. It does not do that itself, because `buddy connect` shows a change to the settings of an agent and asks.
+With Homebrew on Linux, the hooks name the folder of one version. So the pet says that `buddy connect` has to run again, in a window that stays until it is closed. It does not do that itself, because `buddy connect` shows a change to the settings of an agent and asks.
 
 ## What was not chosen
 
@@ -64,6 +64,6 @@ With Homebrew on Linux, the hooks name the folder of one version. So the pet say
 
 - **These have to stay as they are:** the name `update.json`, its two fields and its words, because one version writes them and a later one reads them. With a word that it does not know, the new app asks again.
 - **Something can outlive the pet.** If it is quit meanwhile, cargo ends with the next line it wants to write and installs nothing. Homebrew and Claude Code may still finish their step. If a step takes too long, the pet ends the program, but not what that has started. The next click finds what is left.
-- **A build with `--git` or `--path` is replaced by the release** as soon as the release has a higher version. Both are `buddy-cli` to cargo.
+- **A build with `--git` or `--path` is replaced by the release** as soon as the release has a higher version. Both are `buddy-cli` to cargo. The question says that the new one comes from crates.io.
 - **If the app cannot be updated for good**, as on a macOS that is too old for it, the program and the mod need their commands.
 - The tests have scripts in the place of cargo, Homebrew and Claude Code, and no way to the real ones. [`desktop/tests/update.sh`](../../desktop/tests/update.sh) goes the whole way on a Mac in the workflow: the app, then cargo and the mod, a cargo that fails, and the mod alone.
