@@ -326,6 +326,25 @@ mod tests {
         }
     }
 
+    /// The day, the models and the sessions of a record.
+    fn parts_of(
+        event: &mut Event,
+    ) -> (
+        &mut String,
+        &mut BTreeMap<String, Parts>,
+        &mut BTreeMap<String, SessionUse>,
+    ) {
+        match &mut event.kind {
+            Kind::Used {
+                day,
+                models,
+                sessions,
+                ..
+            } => (day, models, sessions),
+            kind => unreachable!("{kind:?}"),
+        }
+    }
+
     fn logs(events: &[Event]) -> Logs {
         let mut logs = Logs::new();
         for event in events {
@@ -376,12 +395,7 @@ mod tests {
         // The same session on two days, or of two agents, is none in common.
         for change in [
             (|event: &mut Event| event.host = "codex".into()) as fn(&mut Event),
-            |event| {
-                let Kind::Used { day, .. } = &mut event.kind else {
-                    unreachable!()
-                };
-                *day = "2026-12-30".into();
-            },
+            |event| *parts_of(event).0 = "2026-12-30".into(),
         ] {
             let mut b = record("b", "2", NEW, &[("x", 500, 100), ("y", 700, 200)]);
             change(&mut b);
@@ -548,11 +562,8 @@ mod tests {
     #[test]
     fn a_day_that_is_shared_in_part_is_split_by_the_models_of_each_device() {
         let mut a = record("a", "1", NEW, &[("x", 600, 9), ("y", 400, 9)]);
-        let Kind::Used { models, .. } = &mut a.kind else {
-            unreachable!()
-        };
         // 100 belong to no model.
-        *models = [
+        *parts_of(&mut a).1 = [
             ("big".into(), [1, 2, 3, 593]),
             ("small".into(), [0, 301, 0, 0]),
         ]
@@ -589,10 +600,10 @@ mod tests {
             "yesterday",
         ] {
             let mut event = record("b", day, NEW, &[("y", 7, 9)]);
-            let Kind::Used { day: own, .. } = &mut event.kind else {
-                unreachable!()
-            };
-            *own = day.into();
+            *parts_of(&mut event).0 = day.into();
+            // Nor would one be recorded.
+            let none = Logs::new();
+            assert!(!OwnDays::of(&none, "b").is_due(&event, false));
             events.push(event);
         }
         events.push(record("c", "3", "", &[]));
@@ -600,11 +611,10 @@ mod tests {
         // A version that cannot be read is the oldest, and numbers end at their end.
         events.push(record("a", "4", "ccusage next", &[("x", 9, 9)]));
         assert_eq!(total(&events), 5);
-        let Kind::Used { sessions, .. } = &mut events[0].kind else {
-            unreachable!()
-        };
         for session in ["x", "z"] {
-            sessions.insert(session.into(), [u64::MAX, 9].into());
+            parts_of(&mut events[0])
+                .2
+                .insert(session.into(), [u64::MAX, 9].into());
         }
         assert_eq!(total(&events), u64::MAX);
         let mut numbers = [u64::MAX, u64::MAX, 1];

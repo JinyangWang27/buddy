@@ -3,6 +3,8 @@
 
 #[cfg(unix)]
 mod executable;
+#[cfg(unix)]
+mod terminal;
 
 use std::env;
 use std::ffi::OsStr;
@@ -105,8 +107,9 @@ if [ -e "$dir/fails" ]; then exit 3; fi
         fs::write(self.path("bin/ccusage.cmd"), text).unwrap();
     }
 
-    fn run_with(&self, path: &OsStr, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_buddy"))
+    fn command(&self, path: &OsStr, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_buddy"));
+        command
             .arg("tokens")
             .args(args)
             .current_dir(self.path("here"))
@@ -115,9 +118,12 @@ if [ -e "$dir/fails" ]; then exit 3; fi
             .env("PATH", path)
             .env_remove("CCUSAGE_TELEMETRY_DISABLED")
             // ccusage would not warn with this.
-            .env("LOG_LEVEL", "0")
-            .output()
-            .unwrap()
+            .env("LOG_LEVEL", "0");
+        command
+    }
+
+    fn run_with(&self, path: &OsStr, args: &[&str]) -> Output {
+        self.command(path, args).output().unwrap()
     }
 
     fn run(&self, args: &[&str]) -> Output {
@@ -518,6 +524,9 @@ fn storing_starts_only_after_a_yes_that_says_what_is_read_stored_and_synced() {
     );
 
     // Without an answer of ccusage, it stays off.
+    let output = device.run_with(device.path("here").as_os_str(), &["on", "--yes"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!device.path("home/buddy/tokens.json").exists());
     device.install("ccusage 20.0.46\n", DAILY);
     assert_eq!(device.run(&["on", "--yes"]).status.code(), Some(1));
     assert!(device.records().is_empty());
@@ -979,5 +988,37 @@ fn a_signal_stops_the_storing_after_whole_days() {
     assert_eq!(device.records().len(), 1);
     fs::remove_file(&interrupt).unwrap();
     assert_eq!(device.lifetime()["all"]["total"], 86_287);
+    assert_eq!(device.records().len(), 4);
+}
+
+#[cfg(unix)]
+#[test]
+fn only_a_clear_yes_in_the_terminal_turns_it_on() {
+    use rustix::io::write;
+    use terminal::{spawn_asking, wait, wait_for_question};
+
+    let device = Device::new();
+    device.install_with_days();
+    for (keys, is_yes) in [("\n", false), ("n\n", false), ("y\n", true)] {
+        let command = device.command(device.path("bin").as_os_str(), &["on"]);
+        let (mut child, tty, master, output) = spawn_asking(command, (80, 24));
+        assert!(wait_for_question(&output, &tty), "no question");
+        assert!(
+            !device.path("arguments").exists(),
+            "ccusage ran before the yes"
+        );
+        write(&master, keys.as_bytes()).unwrap();
+        assert!(wait(&mut child).success());
+        drop(tty);
+        assert_eq!(
+            device.path("home/buddy/tokens.json").exists(),
+            is_yes,
+            "{keys:?}"
+        );
+        assert_eq!(device.records().len(), if is_yes { 4 } else { 0 });
+    }
+    // Once more after it was off, when every day is there already.
+    device.said(&["off"]);
+    assert!(device.said(&["on", "--yes"]).ends_with("No day was new.\n"));
     assert_eq!(device.records().len(), 4);
 }
