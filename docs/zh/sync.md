@@ -97,7 +97,7 @@ The latest attempt failed 1m ago: git fetch failed: Could not resolve host: gith
 
 ## 同步哪些内容
 
-只有[数据目录](https://github.com/JinyangWang27/buddy/blob/main/docs/architecture.md#data-directory)中 `events/` 里日志的副本。每台设备在那里写一个文件，以自己的设备 ID 命名。绝不要同步整个数据目录。里面有设备 ID，两台设备如果 ID 相同，就会写同一个文件。里面还有：设备名称，它只通过[事件](#labels)传到其他设备；仓库的地址；最近几次同步的记录；以及这台设备各会话所在的终端窗格，它们在别处毫无意义。[你给会话起的名称](agents.md#name-your-sessions)也在那里，它们应当留在这台设备上。
+只有[数据目录](https://github.com/JinyangWang27/buddy/blob/main/docs/architecture.md#data-directory)中 `events/` 里日志的副本。每台设备在那里写一个文件，以自己的设备 ID 命名。绝不要同步整个数据目录。里面有设备 ID，两台设备如果 ID 相同，就会写同一个文件。里面还有：设备名称，它只通过[事件](#labels)传到其他设备；仓库的地址；最近几次同步的记录；以及这台设备各会话所在的终端窗格，它们在别处毫无意义。运行过 [`buddy tokens on`](tokens.md#a-lifetime-of-tokens) 之后，日志里还有你每天用了多少 token。[你给会话起的名称](agents.md#name-your-sessions)也在那里，它们应当留在这台设备上。
 
 ## 为什么复制文件是安全的
 

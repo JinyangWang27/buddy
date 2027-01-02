@@ -51,7 +51,8 @@ pub fn record(
     }
     // The agent runs other tools at the same time as it shows a plan. Neither their end nor their own question is news
     // then: the session waits already, and only the plan's own answer may end that.
-    // shortcut: a plan goes unnoticed if others wrote 64 KB to the log since, or if it came between this look and the
+    // shortcut: a plan goes unnoticed if others wrote 64 KB to the log since, as `buddy tokens on` can for the days of a
+    // month, or if it came between this look and the
     // event below. Looking at all of the log, under a lock, would mend both, if it is ever seen.
     if (report.is_tool_call || *kind == Kind::NeedsYou)
         && !report.is_about_plan

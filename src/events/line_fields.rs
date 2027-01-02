@@ -7,12 +7,14 @@
 use std::borrow::Cow;
 use std::fmt;
 
-use serde::de::value::BorrowedStrDeserializer;
+use serde::de::value::{BorrowedStrDeserializer, MapDeserializer};
 use serde::de::{
     Deserialize, DeserializeOwned, DeserializeSeed, Deserializer, IntoDeserializer, MapAccess,
     SeqAccess, Visitor,
 };
 use serde::forward_to_deserialize_any;
+
+use super::tokens::MOST_NAMED;
 
 /// Every field that all events have, as it is written.
 const COMMON: [&str; 8] = [
@@ -26,7 +28,13 @@ const COMMON: [&str; 8] = [
     "project",
 ];
 /// The kind, and the fields that only some kinds have. `serde` collects these before it knows the kind.
-const OF_KIND: [&str; 6] = ["kind", "bottle", "buddy", "name", "species", "form"];
+const OF_KIND: [&str; 10] = [
+    "kind", "bottle", "buddy", "name", "species", "form", "day", "by", "models", "sessions",
+];
+/// Those of them that hold an object with a short list of numbers under each name. The others hold a text.
+const LISTS: [&str; 2] = ["models", "sessions"];
+/// Most numbers that are held of such a list. One more than any has, so that too many are still too many.
+const MOST_NUMBERS: usize = 5;
 
 /// Reads one line. `T` sees only the fields above. The others must still be good JSON.
 pub(super) fn read<T: DeserializeOwned>(line: &[u8]) -> serde_json::Result<T> {
@@ -64,7 +72,7 @@ impl<'de, V: Visitor<'de>> Visitor<'de> for Sieve<V> {
         self.0.visit_map(Fields {
             all: fields,
             of_kind: [0; OF_KIND.len()],
-            is_of_kind: false,
+            comes: None,
         })
     }
 }
@@ -74,8 +82,8 @@ struct Fields<A> {
     all: A,
     /// How often each field in `OF_KIND` was there.
     of_kind: [u8; OF_KIND.len()],
-    /// Whether the value that comes next belongs to one of them.
-    is_of_kind: bool,
+    /// What to hold of the value that comes next, if it belongs to one of them.
+    comes: Option<Hold>,
 }
 
 impl<'de, A: MapAccess<'de>> MapAccess<'de> for Fields<A> {
@@ -87,7 +95,13 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for Fields<A> {
     ) -> Result<Option<K::Value>, A::Error> {
         while let Some(Name(name)) = self.all.next_key()? {
             let place = OF_KIND.iter().position(|of_kind| name == Some(of_kind));
-            self.is_of_kind = place.is_some();
+            self.comes = place.map(|place| {
+                if LISTS.contains(&OF_KIND[place]) {
+                    Hold::Lists
+                } else {
+                    Hold::Text
+                }
+            });
             // Twice is already wrong where the field counts, and nothing is held of more.
             let is_wanted = place.is_none_or(|place| {
                 self.of_kind[place] += 1;
@@ -106,14 +120,15 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for Fields<A> {
     }
 
     fn next_value_seed<S: DeserializeSeed<'de>>(&mut self, seed: S) -> Result<S::Value, A::Error> {
-        if self.is_of_kind {
-            return match self.all.next_value()? {
+        if let Some(hold) = self.comes {
+            return match self.all.next_value_seed(hold)? {
                 Scan::Text(Cow::Borrowed(text)) => {
                     seed.deserialize(BorrowedStrDeserializer::new(text))
                 }
                 Scan::Text(Cow::Owned(text)) => seed.deserialize(text.into_deserializer()),
                 Scan::Number(number) => seed.deserialize(number.into_deserializer()),
-                Scan::Other => seed.deserialize(().into_deserializer()),
+                Scan::Lists(lists) => seed.deserialize(MapDeserializer::new(lists.into_iter())),
+                Scan::List(_) | Scan::Other => seed.deserialize(().into_deserializer()),
             };
         }
         // Right away in its type, so nothing but a text or a number gets through.
@@ -146,8 +161,8 @@ impl<'de> Deserialize<'de> for Name {
     }
 }
 
-/// What a value is, without what a list or an object holds. A text is only copied if it is spelled in another way
-/// than it reads. No field in `OF_KIND` may be anything else than a text. This would have to change for one that may.
+/// What a value is, without what a list or an object holds, unless `Hold` asks for it. A text is only copied if it is
+/// spelled in another way than it reads.
 ///
 /// `IgnoredAny` would be faster for the fields that no event has, but does not mind texts that are no UTF-8, numbers
 /// that are too large and any depth. Older versions do, and all have to agree on what counts.
@@ -155,60 +170,101 @@ enum Scan<'de> {
     Text(Cow<'de, str>),
     /// The place of a kind in the list counts as its name, as in every version so far.
     Number(u64),
+    List(Vec<u64>),
+    Lists(Vec<(String, Vec<u64>)>),
     Other,
 }
 
 impl<'de> Deserialize<'de> for Scan<'de> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct Any;
+        Hold::Text.deserialize(deserializer)
+    }
+}
 
-        impl<'de> Visitor<'de> for Any {
-            type Value = Scan<'de>;
+/// How much to hold of a value. Whatever is more than that, or of another shape, is `Scan::Other`.
+#[derive(Clone, Copy, PartialEq)]
+enum Hold {
+    /// A text or a number.
+    Text,
+    /// Also a list of at most `MOST_NUMBERS` numbers.
+    List,
+    /// Also an object with at most `MOST_NAMED` such lists.
+    Lists,
+}
 
-            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("any value")
-            }
+impl<'de> DeserializeSeed<'de> for Hold {
+    type Value = Scan<'de>;
 
-            fn visit_borrowed_str<E>(self, text: &'de str) -> Result<Scan<'de>, E> {
-                Ok(Scan::Text(text.into()))
-            }
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Scan<'de>, D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
 
-            fn visit_str<E>(self, text: &str) -> Result<Scan<'de>, E> {
-                Ok(Scan::Text(text.to_owned().into()))
-            }
+impl<'de> Visitor<'de> for Hold {
+    type Value = Scan<'de>;
 
-            fn visit_u64<E>(self, number: u64) -> Result<Scan<'de>, E> {
-                Ok(Scan::Number(number))
-            }
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("any value")
+    }
 
-            fn visit_i64<E>(self, _: i64) -> Result<Scan<'de>, E> {
-                Ok(Scan::Other)
-            }
+    fn visit_borrowed_str<E>(self, text: &'de str) -> Result<Scan<'de>, E> {
+        Ok(Scan::Text(text.into()))
+    }
 
-            fn visit_f64<E>(self, _: f64) -> Result<Scan<'de>, E> {
-                Ok(Scan::Other)
-            }
+    fn visit_str<E>(self, text: &str) -> Result<Scan<'de>, E> {
+        Ok(Scan::Text(text.to_owned().into()))
+    }
 
-            fn visit_bool<E>(self, _: bool) -> Result<Scan<'de>, E> {
-                Ok(Scan::Other)
-            }
+    fn visit_u64<E>(self, number: u64) -> Result<Scan<'de>, E> {
+        Ok(Scan::Number(number))
+    }
 
-            fn visit_unit<E>(self) -> Result<Scan<'de>, E> {
-                Ok(Scan::Other)
-            }
+    fn visit_i64<E>(self, _: i64) -> Result<Scan<'de>, E> {
+        Ok(Scan::Other)
+    }
 
-            fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Scan<'de>, A::Error> {
-                while items.next_element::<Scan>()?.is_some() {}
-                Ok(Scan::Other)
-            }
+    fn visit_f64<E>(self, _: f64) -> Result<Scan<'de>, E> {
+        Ok(Scan::Other)
+    }
 
-            fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Scan<'de>, A::Error> {
-                while fields.next_entry::<Scan, Scan>()?.is_some() {}
-                Ok(Scan::Other)
+    fn visit_bool<E>(self, _: bool) -> Result<Scan<'de>, E> {
+        Ok(Scan::Other)
+    }
+
+    fn visit_unit<E>(self) -> Result<Scan<'de>, E> {
+        Ok(Scan::Other)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Scan<'de>, A::Error> {
+        let mut held = (self == Self::List).then(Vec::new);
+        // To the end in any case, because all of it must be good JSON.
+        while let Some(item) = items.next_element::<Scan>()? {
+            match (&mut held, item) {
+                (Some(list), Scan::Number(number)) if list.len() < MOST_NUMBERS => {
+                    list.push(number);
+                }
+                (held, _) => *held = None,
             }
         }
+        Ok(held.map_or(Scan::Other, Scan::List))
+    }
 
-        deserializer.deserialize_any(Any)
+    fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Scan<'de>, A::Error> {
+        let mut held = (self == Self::Lists).then(Vec::new);
+        while let Some(name) = fields.next_key::<Scan>()? {
+            let hold = if held.is_some() {
+                Self::List
+            } else {
+                Self::Text
+            };
+            match (&mut held, name, fields.next_value_seed(hold)?) {
+                (Some(lists), Scan::Text(name), Scan::List(list)) if lists.len() < MOST_NAMED => {
+                    lists.push((name.into_owned(), list));
+                }
+                (held, ..) => *held = None,
+            }
+        }
+        Ok(held.map_or(Scan::Other, Scan::Lists))
     }
 }
 
@@ -244,6 +300,12 @@ mod tests {
             Kind::Evolved {
                 buddy: "b".into(),
                 form: "ascended-2".into(),
+            },
+            Kind::Used {
+                day: "2026-12-31".into(),
+                by: "ccusage 20.1.8".into(),
+                models: [("opus".into(), [1, 2, 3, 4])].into(),
+                sessions: [("9f2c".into(), [11, 86_400].into())].into(),
             },
         ];
         let event = |kind| Event {
@@ -323,6 +385,15 @@ mod tests {
             r#"{"working":null}"#,
             "[1e999]",
             r#"["\ud800"]"#,
+            r#"{"a":[1,2]}"#,
+            r#"{"a":[1,2],"a":[3,4]}"#,
+            r#"{"a":[1,2,3,4],"\u0062":[0,0,0,0]}"#,
+            r#"{"a":[1,2,3,4,5]}"#,
+            r#"{"a":[1,2,3,4,5,6]}"#,
+            r#"{"a":[1,-2]}"#,
+            r#"{"a":[1,"2"]}"#,
+            r#"{"a":[1,[2]]}"#,
+            r#"{"a":[1,2],"b":3}"#,
             r#"{"a":1e999}"#,
             r#"{"a":"\ud800"}"#,
             r#"{"\ud800":0}"#,
@@ -420,13 +491,23 @@ mod tests {
         let list = format!("[{}0]", "0,".repeat(100_000));
         let mut line = r#"{"v":1,"id":"1""#.to_string();
         line += &format!(r#","x":{list},"name":{list},"bottle":{{"a":{list}}}"#);
+        // More than any day has, each of a good shape.
+        let many: Vec<_> = (0..=MOST_NAMED).map(|n| format!(r#""{n}":[1]"#)).collect();
+        line += &format!(r#","models":{{{}}}"#, many.join(","));
+        line += &format!(r#","sessions":{{{}}}"#, many[1..].join(","));
+        line += &format!(r#","sessions":{{"a":{list}}}"#);
         for n in 0..10_000 {
             line += &format!(r#","{n}":{n},"kind":"working""#);
         }
         line += "}";
         let Given(given) = read(line.as_bytes()).unwrap();
+        let lists = given
+            .iter()
+            .find(|(name, value)| name == "sessions" && !value.is_null());
+        assert_eq!(lists.unwrap().1.as_object().unwrap().len(), MOST_NAMED);
         let given: Vec<_> = given
             .iter()
+            .filter(|(_, value)| !value.is_object())
             .map(|(name, value)| (name.as_str(), value.to_string()))
             .collect();
         let wanted = [
@@ -434,6 +515,8 @@ mod tests {
             ("id", "\"1\""),
             ("name", "null"),
             ("bottle", "null"),
+            ("models", "null"),
+            ("sessions", "null"),
             ("kind", "\"working\""),
             ("kind", "\"working\""),
         ];

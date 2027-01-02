@@ -1,0 +1,85 @@
+{
+  "daily": [
+    {
+      "agent": "all",
+      "agents": [
+        {
+          "agent": "qwen",
+          "cacheCreationTokens": 0,
+          "cacheReadTokens": 3000,
+          "inputTokens": 1000,
+          "modelBreakdowns": [
+            {
+              "cacheCreationTokens": 0,
+              "cacheReadTokens": 3000,
+              "inputTokens": 1000,
+              "modelName": "qwen3-coder-plus",
+              "outputTokens": 100
+            }
+          ],
+          "modelsUsed": [
+            "qwen3-coder-plus"
+          ],
+          "outputTokens": 100,
+          "totalTokens": 4160
+        }
+      ],
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 3000,
+      "inputTokens": 1000,
+      "metadata": {
+        "agents": [
+          "qwen"
+        ]
+      },
+      "modelBreakdowns": [
+        {
+          "cacheCreationTokens": 0,
+          "cacheReadTokens": 3000,
+          "inputTokens": 1000,
+          "modelName": "qwen3-coder-plus",
+          "outputTokens": 100
+        }
+      ],
+      "modelsUsed": [
+        "qwen3-coder-plus"
+      ],
+      "outputTokens": 100,
+      "period": "2027-01-01",
+      "totalTokens": 4160
+    }
+  ],
+  "session": [
+    {
+      "agent": "qwen",
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 3000,
+      "inputTokens": 1000,
+      "metadata": {
+        "lastActivity": "2027-01-01T09:00:00.000Z"
+      },
+      "modelBreakdowns": [
+        {
+          "cacheCreationTokens": 0,
+          "cacheReadTokens": 3000,
+          "inputTokens": 1000,
+          "modelName": "qwen3-coder-plus",
+          "outputTokens": 100
+        }
+      ],
+      "modelsUsed": [
+        "qwen3-coder-plus"
+      ],
+      "outputTokens": 100,
+      "period": "44444444-4444-4444-8444-444444444444",
+      "totalTokens": 4160
+    }
+  ],
+  "totals": {
+    "cacheCreationTokens": 0,
+    "cacheReadTokens": 3000,
+    "inputTokens": 1000,
+    "outputTokens": 100,
+    "totalTokens": 4160
+  }
+}

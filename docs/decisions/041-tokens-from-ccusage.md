@@ -1,12 +1,12 @@
 # 041 — Tokens, counted by ccusage
 
-**Status** Accepted. `buddy tokens` is built as decided here. It shows what the agents still keep. Whether Buddy is to remember what they delete is not decided here.
+**Status** Accepted. `buddy tokens` is built as decided here. It shows what the agents still keep. [Decision 042](042-a-lifetime-of-tokens.md) says how Buddy remembers what they delete, if the user wants that. Points 2 and 3 hold as long as the user has not turned that on.
 
 Whoever runs several agents wants to see how many tokens they use. The agents note that in the transcripts of their sessions, each in a format of its own, which changes often. [ccusage](https://github.com/ccusage/ccusage) reads those of about twenty agents.
 
 ## Who decided
 
-**The owner, on 2027-01-02:** that Buddy may start a program that reads transcripts, and not before the user has asked for it. That Buddy keeps no cost. That tokens earn no XP, as [decision 010](010-xp-from-the-event-logs.md) says already. What the owner decided about keeping and syncing counts is not part of this page.
+**The owner, on 2027-01-02:** that Buddy may start a program that reads transcripts, and not before the user has asked for it. That Buddy keeps no cost. That tokens earn no XP, as [decision 010](010-xp-from-the-event-logs.md) says already. What the owner decided about keeping and syncing counts is part of [decision 042](042-a-lifetime-of-tokens.md).
 
 **On the owner's behalf on the same day, and the owner may overrule it:** everything else on this page.
 

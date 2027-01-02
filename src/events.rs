@@ -5,6 +5,7 @@
 mod active;
 mod line_fields;
 mod notes;
+pub mod tokens;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -79,6 +80,17 @@ pub enum Kind {
     Evolved {
         buddy: String,
         form: String,
+    },
+    /// What the agent in `host` used in one day, as the program in `by` counted it. Always the whole of it and never what was
+    /// added since an earlier one. It belongs to no session, so session and project are empty. `tokens` adds them up.
+    Used {
+        /// In UTC, such as `2026-12-31`.
+        day: String,
+        /// With its version, such as `ccusage 20.1.8`.
+        by: String,
+        models: BTreeMap<String, tokens::Parts>,
+        /// By a key that is made from the ID of each.
+        sessions: BTreeMap<String, tokens::SessionUse>,
     },
 }
 
@@ -309,7 +321,10 @@ impl State {
     }
 
     fn apply(&mut self, event: &Event) {
-        self.times.insert(event.at);
+        // That Buddy counts is nothing that happens in a session, and does not wake it.
+        if !matches!(event.kind, Kind::Used { .. }) {
+            self.times.insert(event.at);
+        }
         if let Kind::Opened { bottle } = &event.kind {
             self.opened.insert(bottle.clone());
         }
@@ -537,6 +552,23 @@ mod tests {
         // A clock that is far ahead does not keep it awake until then.
         let ahead = at("t", later + EXPIRY, Kind::Finished);
         assert!(naps(vec![at("s", NOW, Kind::Finished), ahead], later));
+    }
+
+    #[test]
+    fn a_count_of_tokens_neither_wakes_it_nor_leaves_a_bottle() {
+        let finished = event("a", "1", "1", 0, Kind::Finished);
+        let count = Kind::Used {
+            day: "2026-12-31".into(),
+            by: "ccusage 20.1.8".into(),
+            models: BTreeMap::new(),
+            sessions: BTreeMap::new(),
+        };
+        let mut count = event("a", "", "2", NAP_AFTER, count);
+        count.host = "claude".into();
+        let state = fold(vec![finished, count]);
+        assert!(state.is_napping(NAP_AFTER));
+        assert_eq!(state.bottles(NAP_AFTER).len(), 1);
+        assert_eq!(state.to_visit(NAP_AFTER).len(), 1);
     }
 
     #[test]

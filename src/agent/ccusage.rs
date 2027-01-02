@@ -1,27 +1,32 @@
 //! [ccusage](https://github.com/ccusage/ccusage), a program that the user installs: find it, ask it for the tokens of
 //! each day, and check its answer. It reads the transcripts of the agents. Buddy gets only the counts.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
+use jiff::Timestamp;
 use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use serde::Deserialize;
 
 use crate::base::background::cancelled_by_signals;
 use crate::base::child::{self, Answer, End, Limits};
 use crate::base::program::on_path;
 use crate::base::text::{clean, cut};
+use crate::events::tokens::{SessionUse, Version};
 use crate::store::Store;
 
 const NAME: &str = "ccusage";
 /// The first version whose counts are used. The last ones before it gave the same fields, but counted Qwen Code almost
 /// twice and missed the current session files of Copilot CLI.
 const OLDEST: Version = Version(20, 1, 0);
-/// How long all of its runs may take together. 2.5 GB of transcripts took it half a second, and 1.4 at worst.
+/// How long it may take for its version and all days together, and then for each day by itself. 2.5 GB of transcripts took
+/// it half a second, and 1.4 at worst.
 const PATIENCE: Duration = Duration::from_secs(60);
 /// Bytes of the answer. Half a year with five agents takes less than one MiB.
 const LONGEST: u64 = 64 * 1024 * 1024;
@@ -53,27 +58,11 @@ const QUESTION: &[&str] = &[
     "--config",
     SETTINGS.0,
 ];
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Version(u32, u32, u32);
-
-impl Version {
-    /// From `ccusage 20.1.8`. Version 18 only says `18.0.10`. What follows a `-` or a `+` makes no difference.
-    fn parse(said: &[u8]) -> Option<Self> {
-        let said = str::from_utf8(said).ok()?.trim();
-        let number = said.strip_prefix("ccusage ").unwrap_or(said);
-        let mut parts = number.split(['-', '+']).next()?.split('.');
-        let mut part = || parts.next()?.parse().ok();
-        let version = Self(part()?, part()?, part()?);
-        parts.next().is_none().then_some(version)
-    }
-}
-
-impl std::fmt::Display for Version {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "{}.{}.{}", self.0, self.1, self.2)
-    }
-}
+/// What is added for the sessions of one day. `--since` and `--until` with that day follow.
+const SESSIONS: [&str; 2] = ["--sections", "daily,session"];
+/// What it says if the parent of a Codex fork is gone. The tokens that both share then move to the day of the fork, where
+/// they are there for the second time. The name of the agent stands before it.
+const REPEATED: &str = "may be counted twice";
 
 /// Tokens by what they were.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
@@ -93,10 +82,20 @@ impl Parts {
     pub fn sum(&self) -> Option<u64> {
         sum([self.input, self.output, self.cache_write, self.cache_read])
     }
+
+    /// No history comes near the end of the numbers.
+    pub fn plus(self, more: Self) -> Self {
+        Self {
+            input: self.input.saturating_add(more.input),
+            output: self.output.saturating_add(more.output),
+            cache_write: self.cache_write.saturating_add(more.cache_write),
+            cache_read: self.cache_read.saturating_add(more.cache_read),
+        }
+    }
 }
 
 /// What a model used in one day.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct ModelUse {
     #[serde(rename = "modelName")]
     pub model: String,
@@ -105,7 +104,7 @@ pub struct ModelUse {
 }
 
 /// What an agent used in one day.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct AgentUse {
     /// As ccusage calls it. Those that Buddy knows too have the same name in both.
     pub agent: String,
@@ -117,9 +116,12 @@ pub struct AgentUse {
     pub total: u64,
     #[serde(rename = "modelBreakdowns")]
     pub models: Vec<ModelUse>,
+    /// By the key of each. Empty if it was not asked for them, or if they do not add up to the day.
+    #[serde(skip)]
+    pub sessions: BTreeMap<String, SessionUse>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Day {
     /// In UTC.
     pub date: Date,
@@ -134,25 +136,51 @@ pub struct Count {
     /// What it could not read or may have counted wrong, a line for each. Safe to print. The numbers add up all the same,
     /// so nobody would see that something is missing.
     pub warnings: Vec<String>,
+    /// The agents whose usage it may have counted twice, as it warns itself.
+    pub repeated: BTreeSet<String>,
 }
 
-/// Runs ccusage and waits for it. Nothing of this is kept.
-pub fn count(store: &Store) -> io::Result<Count> {
+/// The ccusage of this user, ready to be asked.
+pub struct Ccusage {
+    program: PathBuf,
+    folder: PathBuf,
+    cancelled: Arc<AtomicBool>,
+}
+
+/// Finds it on the `PATH`. Does not start it yet.
+pub fn find(store: &Store) -> io::Result<Ccusage> {
     let program = on_path(NAME).ok_or_else(|| {
         io::Error::other(
             "there is no ccusage on your PATH. Buddy does not count tokens itself, it asks that program. Install it \
              with `npm install -g ccusage` or `brew install ccusage`. Running it with npx or bunx does not install it",
         )
     })?;
-    let folder = store.ccusage_folder(SETTINGS.0, SETTINGS.1)?;
-    let cancelled = cancelled_by_signals()?;
-    let run = Run {
-        program: &program,
-        folder: &folder,
-        deadline: Instant::now() + PATIENCE,
-        cancelled: &cancelled,
-    };
-    run.count()
+    Ok(Ccusage {
+        program,
+        folder: store.ccusage_folder(SETTINGS.0, SETTINGS.1)?,
+        cancelled: cancelled_by_signals()?,
+    })
+}
+
+impl Ccusage {
+    /// All days that the agents still keep.
+    pub fn count(&self) -> io::Result<Count> {
+        self.run().count()
+    }
+
+    /// One day, with the sessions of each agent. Empty if nothing of it is left.
+    pub fn day(&self, version: Version, date: Date) -> io::Result<Vec<AgentUse>> {
+        self.run().day(version, date)
+    }
+
+    fn run(&self) -> Run<'_> {
+        Run {
+            program: &self.program,
+            folder: &self.folder,
+            deadline: Instant::now() + PATIENCE,
+            cancelled: &self.cancelled,
+        }
+    }
 }
 
 /// Some runs of one ccusage.
@@ -170,24 +198,41 @@ impl Run<'_> {
     fn count(&self) -> io::Result<Count> {
         let version = self.version()?;
         let answer = self.ask(QUESTION)?;
-        let days = read(&answer.output).map_err(|why| {
-            self.error(&format!(
-                "is version {version}, and Buddy does not understand its answer: {why}. Nothing is shown, because it \
-                 could be wrong"
-            ))
-        })?;
+        let days = read(&answer.output).map_err(|why| self.not_understood(version, &why))?;
         // All of it is written by now, and only has to arrive.
         answer.complaint.wait();
+        let complaint = answer.complaint.said().0;
         Ok(Count {
             version,
             days,
-            warnings: warnings(&answer.complaint.said().0),
+            warnings: warnings(&complaint),
+            repeated: repeated(&complaint),
         })
+    }
+
+    fn day(&self, version: Version, date: Date) -> io::Result<Vec<AgentUse>> {
+        let day = date.to_string();
+        let limits = ["--since", &day, "--until", &day];
+        let answer = self.ask(&[QUESTION, &SESSIONS, &limits].concat())?;
+        let days = read(&answer.output).map_err(|why| self.not_understood(version, &why))?;
+        match days.into_iter().next() {
+            Some(day) if day.date != date => {
+                Err(self.not_understood(version, "it is about another day"))
+            }
+            day => Ok(day.map(|day| day.agents).unwrap_or_default()),
+        }
+    }
+
+    fn not_understood(&self, version: Version, why: &str) -> io::Error {
+        self.error(&format!(
+            "is version {version}, and Buddy does not understand its answer: {why}. Nothing of it is used, because it \
+             could be wrong"
+        ))
     }
 
     fn version(&self) -> io::Result<Version> {
         let answer = self.ask(&["--version"])?;
-        let Some(version) = Version::parse(&answer.output) else {
+        let Some(version) = str::from_utf8(&answer.output).ok().and_then(Version::parse) else {
             return Err(self.error(&format!(
                 "does not say which version it is, and Buddy needs {OLDEST} or later. {UPDATE}"
             )));
@@ -219,7 +264,8 @@ impl Run<'_> {
             ErrorKind::Interrupted => io::Error::new(e.kind(), "stopped by a signal"),
             ErrorKind::TimedOut => {
                 let seconds = PATIENCE.as_secs();
-                self.error(&format!("was given up after {seconds} seconds"))
+                let error = self.error(&format!("was given up after {seconds} seconds"));
+                io::Error::new(ErrorKind::TimedOut, error.to_string())
             }
             _ => self.error(&format!("could not be started: {e}")),
         })?;
@@ -286,6 +332,28 @@ fn warnings(complaint: &str) -> Vec<String> {
         .collect()
 }
 
+/// The agents of which it says that it may have counted something twice.
+fn repeated(complaint: &str) -> BTreeSet<String> {
+    let lines = complaint
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix(WARNING));
+    let agents = lines
+        .filter(|line| line.contains(REPEATED))
+        .filter_map(|line| line.split_once(':'));
+    agents.map(|(agent, _)| agent.trim().to_owned()).collect()
+}
+
+/// The name of a session in the event log: a fixed hash (FNV-1a) of its ID. An ID would fill the log, and no part of it
+/// would do: those of Codex begin with the time, and those of some of Hermes end with it. For Codex, ccusage gives the path
+/// of a file below its folder. Only the last part is the same on every device.
+pub fn key(session: &str) -> String {
+    let last = session.rsplit(['/', '\\']).next().unwrap_or(session);
+    let hash = last.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
+}
+
 /// `None` if that is more than a number can hold, which no count is.
 fn sum(numbers: impl IntoIterator<Item = u64>) -> Option<u64> {
     let mut numbers = numbers.into_iter();
@@ -298,6 +366,9 @@ fn read(answer: &[u8]) -> Result<Vec<Day>, String> {
     struct Report {
         daily: Vec<Row>,
         totals: Totals,
+        /// Only if they were asked for.
+        #[serde(default)]
+        session: Vec<Session>,
     }
     #[derive(Deserialize)]
     struct Row {
@@ -305,6 +376,22 @@ fn read(answer: &[u8]) -> Result<Vec<Day>, String> {
         agents: Vec<AgentUse>,
         #[serde(rename = "totalTokens")]
         total: u64,
+    }
+    #[derive(Deserialize)]
+    struct Session {
+        agent: String,
+        period: String,
+        #[serde(flatten)]
+        parts: Parts,
+        #[serde(rename = "totalTokens")]
+        total: u64,
+        metadata: Option<Metadata>,
+    }
+    #[derive(Deserialize)]
+    struct Metadata {
+        /// Some agents do not note it.
+        #[serde(rename = "lastActivity")]
+        last_activity: Option<String>,
     }
     #[derive(Deserialize)]
     struct Totals {
@@ -331,6 +418,23 @@ fn read(answer: &[u8]) -> Result<Vec<Day>, String> {
             return Err(format!("the agents do not add up to the total of {date}"));
         }
         for used in &mut agents {
+            let sessions = || report.session.iter().filter(|s| s.agent == used.agent);
+            // It gives a session of Qwen Code as a whole on its last day, and then they do not.
+            if sum(sessions().map(|session| session.total)) == Some(used.total) {
+                for session in sessions() {
+                    let parts = session.parts.sum().ok_or("a number is too large")?;
+                    let last = session
+                        .metadata
+                        .as_ref()
+                        .and_then(|m| m.last_activity.as_deref());
+                    let [tokens, reach] = [session.total.max(parts), reach(last, date)];
+                    let own = used.sessions.entry(key(&session.period));
+                    let own = own.or_insert(SessionUse { tokens: 0, reach });
+                    // Two with one key cannot be told apart, and count as one.
+                    own.tokens = own.tokens.saturating_add(tokens);
+                    own.reach = own.reach.max(reach);
+                }
+            }
             let parts = used.parts.sum();
             // For Codex, the total is what a session says, and that can be less.
             used.total = used.total.max(parts.ok_or("a number is too large")?);
@@ -347,6 +451,18 @@ fn read(answer: &[u8]) -> Result<Vec<Day>, String> {
     Ok(days)
 }
 
+/// Which second of this day that was, counted from 1. 0 if nobody knows.
+fn reach(last: Option<&str>, date: Date) -> u64 {
+    let last = last.and_then(|last| last.parse::<Timestamp>().ok());
+    let last = last.map(|last| last.to_zoned_datetime(TimeZone::UTC));
+    let last = last.filter(|last| last.date() == date);
+    last.map_or(0, |last| {
+        let [hour, minute, second] =
+            [last.hour(), last.minute(), last.second()].map(i8::cast_unsigned);
+        u64::from(hour) * 3_600 + u64::from(minute) * 60 + u64::from(second) + 1
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
@@ -354,23 +470,6 @@ mod tests {
     use super::*;
 
     const ANSWER: &str = include_str!("../../tests/ccusage/daily.json");
-
-    #[test]
-    fn a_version_is_read_from_every_form_that_ccusage_had() {
-        for (said, version) in [
-            ("ccusage 20.1.8\n", Some(Version(20, 1, 8))),
-            ("18.0.10\r\n", Some(Version(18, 0, 10))),
-            ("ccusage 21.0.0-beta.1", Some(Version(21, 0, 0))),
-            ("", None),
-            ("ccusage", None),
-            ("ccusage 20.1", None),
-            ("ccusage 20.1.8.1", None),
-            ("ccusage 20.1.8 is out\nccusage 20.1.7", None),
-        ] {
-            assert_eq!(Version::parse(said.as_bytes()), version, "{said:?}");
-        }
-        assert!(Version(20, 0, 46) < OLDEST && OLDEST < Version(21, 0, 0));
-    }
 
     #[test]
     fn a_recorded_answer_is_read_as_it_is() {
@@ -472,6 +571,75 @@ mod tests {
         answer["totals"]["totalTokens"] = json!(86_087);
         let days = read(answer.to_string().as_bytes()).unwrap();
         assert_eq!(days[1].agents[1].total, 6_200);
+    }
+
+    const DAY: &str = include_str!("../../tests/ccusage/day-2026-12-31.json");
+
+    #[test]
+    fn a_day_has_the_sessions_of_each_agent_and_how_far_each_reaches() {
+        let agents = |answer: &Value| {
+            let day = read(answer.to_string().as_bytes()).unwrap().remove(0);
+            day.agents.into_iter().map(|used| used.sessions)
+        };
+        let answer: Value = serde_json::from_str(DAY).unwrap();
+        let [claude, codex] = agents(&answer).collect::<Vec<_>>().try_into().unwrap();
+        let used = |tokens, reach| SessionUse { tokens, reach };
+        // One began the day before and went on for a minute.
+        let first = key("11111111-1111-4111-8111-111111111111");
+        let second = key("22222222-2222-4222-8222-222222222222");
+        let expected = [(first, used(33_712, 61)), (second, used(9_705, 36_001))];
+        assert_eq!(claude, expected.into());
+        // For Codex, it gives the path of a file.
+        let third = key("rollout-2026-12-31T08-00-00-33333333-3333-4333-8333-333333333333");
+        assert_eq!(codex, [(third.clone(), used(6_200, 28_831))].into());
+
+        let codex = |change: fn(&mut Value)| {
+            let mut answer = answer.clone();
+            let sessions = answer["session"].as_array_mut().unwrap();
+            change(sessions.iter_mut().find(|s| s["agent"] == "codex").unwrap());
+            agents(&answer).nth(1).unwrap()
+        };
+        // Hermes does not say when. A time of another day says nothing about this one.
+        for change in [
+            (|s| s["metadata"] = json!(null)) as fn(&mut Value),
+            |s| s["metadata"] = json!({"messageCount": 3}),
+            |s| s["metadata"]["lastActivity"] = json!("2027-01-01T00:00:00.000Z"),
+            |s| s["metadata"]["lastActivity"] = json!("yesterday"),
+        ] {
+            assert_eq!(codex(change), [(third.clone(), used(6_200, 0))].into());
+        }
+        // Of a session, the higher one of its total and its parts counts.
+        let parts: fn(&mut Value) = |s| s["cacheReadTokens"] = json!(1_000_000);
+        assert!(codex(parts)[&third].tokens > 1_000_000);
+        // Two with one name count as one.
+        let mut twice = answer.clone();
+        let sessions = twice["session"].as_array_mut().unwrap();
+        for session in sessions.iter_mut().filter(|s| s["agent"] == "claude") {
+            session["period"] = json!("same");
+        }
+        let claude = agents(&twice).next().unwrap();
+        assert_eq!(claude, [(key("same"), used(43_417, 36_001))].into());
+        // It gives a session of Qwen Code as a whole on its last day, also with what was used on others.
+        assert!(codex(|s| s["totalTokens"] = json!(6_201)).is_empty());
+        assert!(codex(|s| s["agent"] = json!("other")).is_empty());
+    }
+
+    /// The key is in the logs of all devices, so it may never change.
+    #[test]
+    fn the_key_of_a_session_is_the_same_on_every_device() {
+        assert_eq!(key(""), "cbf29ce484222325");
+        assert_eq!(key("a"), "af63dc4c8601ec8c");
+        for path in ["2026/12/31/a", r"2026\12\31\a"] {
+            assert_eq!(key(path), key("a"));
+        }
+    }
+
+    #[test]
+    fn it_notices_of_which_agents_something_may_be_counted_twice() {
+        let said = "WARN  codex: could not find the parent rollout for 1 forked session. Replayed usage may be counted twice.\n\
+                    WARN  hermes: skipped 1 database\nanother: may be counted twice\n";
+        assert_eq!(repeated(said), ["codex".to_owned()].into());
+        assert!(repeated("").is_empty());
     }
 
     #[test]

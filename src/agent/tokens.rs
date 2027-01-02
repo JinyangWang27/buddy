@@ -1,6 +1,9 @@
-//! The command `buddy tokens`: what the agents have used in the sessions that they still keep, as ccusage counts it.
+//! The command `buddy tokens`: what the agents have used, as ccusage counts it.
 //!
-//! Nothing of it is kept. Agents delete old sessions, so these are no totals of a lifetime, and the answer says so.
+//! Agents delete old sessions. So ccusage alone knows no totals of a lifetime, and the answer says so, unless the user lets
+//! Buddy store each day.
+
+mod stored;
 
 use std::collections::BTreeMap;
 use std::io;
@@ -14,10 +17,13 @@ use serde::Serialize;
 use crate::base::stdio::say;
 use crate::base::text::{clean, cut};
 use crate::base::time;
-use crate::store::Store;
+use crate::events::tokens::last_day;
+use crate::store::{self, Store};
 
 use super::Agent;
 use super::ccusage::{self, Count, Day, Parts};
+
+pub use stored::{off, on};
 
 /// Days of the second line of sums, with today.
 const RECENT: i64 = 30;
@@ -135,80 +141,263 @@ fn sorted<T>(used: &BTreeMap<String, T>, total: impl Fn(&T) -> u64) -> Vec<(&str
 /// The answer with `--json`.
 #[derive(Serialize)]
 struct Answer<'a> {
-    /// What counted, with its version.
-    by: String,
     /// Every day is one in UTC.
     today: String,
+    /// The fields of it are missing if ccusage gave no answer.
+    #[serde(flatten)]
+    kept: Option<KeptAnswer<'a>>,
+    /// Whether this device stores its days.
+    storing: bool,
+    /// `null` if nothing is stored.
+    lifetime: Option<LifetimeAnswer>,
+}
+
+/// What the agents still keep on this device.
+#[derive(Serialize)]
+struct KeptAnswer<'a> {
+    /// What counted, with its version.
+    by: String,
+    /// What ccusage could not read or may have counted wrong.
+    warnings: &'a [String],
+    kept: Tokens,
+    #[serde(flatten)]
+    sums: SumsAnswer,
+}
+
+/// The days that all devices have stored. If this one stores its days, its sessions of today too.
+#[derive(Serialize)]
+struct LifetimeAnswer {
+    /// The last day that is stored.
+    stored_until: Option<String>,
+    all: Tokens,
+    #[serde(flatten)]
+    sums: SumsAnswer,
+}
+
+#[derive(Serialize)]
+struct SumsAnswer {
     /// `null` if nothing was found.
     first_day: Option<String>,
     last_day: Option<String>,
-    /// All that the agents still keep.
-    kept: Tokens,
     last_30_days: Tokens,
     used_today: Tokens,
-    agents: Vec<AgentAnswer<'a>>,
-    /// What ccusage could not read or may have counted wrong.
-    warnings: Vec<String>,
+    agents: Vec<AgentAnswer>,
 }
 
 #[derive(Serialize)]
-struct AgentAnswer<'a> {
-    agent: &'a str,
+struct AgentAnswer {
+    /// This and the names of the models can come from another device.
+    agent: String,
     #[serde(flatten)]
     tokens: Tokens,
-    models: Vec<ModelAnswer<'a>>,
+    models: Vec<ModelAnswer>,
 }
 
 #[derive(Serialize)]
-struct ModelAnswer<'a> {
-    model: &'a str,
+struct ModelAnswer {
+    model: String,
     #[serde(flatten)]
     tokens: Tokens,
 }
 
-fn answer(sums: &Sums, by: String, today: Date, warnings: Vec<String>) -> Answer<'_> {
+fn sums_answer(sums: &Sums) -> SumsAnswer {
     let agents = sorted(&sums.agents, |used| used.tokens.total);
     let agents = agents.into_iter().map(|(agent, used)| AgentAnswer {
-        agent,
+        agent: clean(agent),
         tokens: used.tokens,
         models: sorted(&used.models, |tokens| tokens.total)
             .into_iter()
             .map(|(model, tokens)| ModelAnswer {
-                model,
+                model: clean(model),
                 tokens: *tokens,
             })
             .collect(),
     });
-    Answer {
-        by,
-        today: today.to_string(),
+    SumsAnswer {
         first_day: sums.days.map(|(first, _)| first.to_string()),
         last_day: sums.days.map(|(_, last)| last.to_string()),
-        kept: sums.all,
         last_30_days: sums.recent,
         used_today: sums.today,
         agents: agents.collect(),
-        warnings,
     }
 }
 
-/// Asks ccusage and prints what it says. Writes nothing but the answer and the empty settings for ccusage.
+/// What the agents still keep on this device.
+struct Kept {
+    sums: Sums,
+    by: String,
+    warnings: Vec<String>,
+}
+
+/// What is stored, of all devices.
+struct Lifetime {
+    sums: Sums,
+    /// `None` if nothing is stored yet.
+    until: Option<Date>,
+}
+
+/// All that `buddy tokens` has to say.
+struct Said {
+    today: Date,
+    /// `None` if ccusage gave no answer.
+    kept: Option<Kept>,
+    is_storing: bool,
+    /// `None` if nothing is stored, unless this device has looked and found no day that is over.
+    lifetime: Option<Lifetime>,
+}
+
+/// Asks ccusage, stores the days that are due if the user wants that, and prints what came of it. Otherwise it writes
+/// nothing but the answer and the empty settings for ccusage.
+///
+/// If ccusage gives no answer, what is stored is still worth showing. It fails all the same, so that nobody takes an old
+/// total for the one of now.
 pub fn run(json: bool) -> io::Result<()> {
     let store = Store::open()?;
-    let Count {
-        version,
-        days,
-        warnings,
-    } = ccusage::count(&store)?;
-    let by = format!("ccusage {version}");
+    let is_storing = stored::is_on(&store)?;
+    let count = ccusage::find(&store).and_then(|ccusage| Ok((ccusage.count()?, ccusage)));
     // After the count, which may take a moment around midnight.
     let today = today(time::now());
-    let sums = Sums::of(&days, today);
-    say(&if json {
-        serde_json::to_string(&answer(&sums, by, today, warnings))?
-    } else {
-        describe(&sums, &by, &warnings)
-    })
+    let (count, failure) = match count {
+        Ok((count, ccusage)) if is_storing => {
+            let result = stored::store_days(&store, &ccusage, &count, today, |_| Ok(()));
+            (Some(count), result.err())
+        }
+        Ok((count, _)) => (Some(count), None),
+        Err(e) => (None, Some(e)),
+    };
+    let mut reader = store.reader();
+    reader.poll();
+    let until = last_day(reader.logs());
+    let has_looked = is_storing && failure.is_none();
+    let lifetime = (has_looked || until.is_some()).then(|| {
+        let mut days = stored::days(reader.logs());
+        // The days that are over come from the logs alone. Here, nobody could tell which sessions other devices have too.
+        if let Some(count) = count.as_ref().filter(|_| is_storing) {
+            days.extend(count.days.iter().filter(|day| day.date >= today).cloned());
+        }
+        let sums = Sums::of(&days, today);
+        Lifetime { sums, until }
+    });
+    if lifetime.is_some() {
+        store::tell_gaps("tokens", reader.gaps());
+    }
+    let kept = count.map(|count| {
+        let Count {
+            version,
+            days,
+            warnings,
+            ..
+        } = count;
+        Kept {
+            sums: Sums::of(&days, today),
+            by: format!("ccusage {version}"),
+            warnings,
+        }
+    });
+    if kept.is_some() || lifetime.is_some() {
+        let said = Said {
+            today,
+            kept,
+            is_storing,
+            lifetime,
+        };
+        say(&if json { said.json()? } else { said.text() })?;
+    }
+    failure.map_or(Ok(()), Err)
+}
+
+impl Said {
+    fn json(&self) -> io::Result<String> {
+        let kept = self.kept.as_ref().map(|kept| KeptAnswer {
+            by: kept.by.clone(),
+            warnings: &kept.warnings,
+            kept: kept.sums.all,
+            sums: sums_answer(&kept.sums),
+        });
+        let lifetime = self.lifetime.as_ref().map(|lifetime| LifetimeAnswer {
+            stored_until: lifetime.until.map(|day| day.to_string()),
+            all: lifetime.sums.all,
+            sums: sums_answer(&lifetime.sums),
+        });
+        Ok(serde_json::to_string(&Answer {
+            today: self.today.to_string(),
+            kept,
+            storing: self.is_storing,
+            lifetime,
+        })?)
+    }
+
+    /// One table: that of the lifetime if this device stores its days or if there is no other.
+    fn text(&self) -> String {
+        let lifetime = self.lifetime.as_ref();
+        let mut text = match (&self.kept, lifetime) {
+            (kept, Some(lifetime)) if self.is_storing || kept.is_none() => {
+                lifetime.text(kept.as_ref().map(|kept| kept.by.as_str()))
+            }
+            (Some(kept), _) => kept.text(lifetime, self.is_storing),
+            (None, _) => String::new(),
+        };
+        let warnings = self.kept.as_ref().map(|kept| &kept.warnings);
+        if let Some(warnings) = warnings.filter(|warnings| !warnings.is_empty()) {
+            text += "\n\nSome of it may be missing or wrong. ccusage warns:";
+            for warning in warnings {
+                text += &format!("\n- {warning}");
+            }
+        }
+        text
+    }
+}
+
+impl Kept {
+    /// `lifetime` is what is stored although this device does not add to it.
+    fn text(&self, lifetime: Option<&Lifetime>, is_storing: bool) -> String {
+        let by = &self.by;
+        let mut text = match self.sums.days {
+            Some((first, last)) => format!(
+                "Tokens in the sessions that your agents still keep, {first} to {last} (UTC)\n\n{}\nCounted by {by}, \
+                 offline. Agents delete old sessions, so this can be less than all you ever used.",
+                table(&self.sums)
+            ),
+            None => {
+                format!(
+                    "{by} found no tokens in the sessions that your agents keep on this device."
+                )
+            }
+        };
+        text += &match lifetime
+            .and_then(|lifetime| Some((lifetime.sums.all.total, lifetime.sums.days?)))
+        {
+            Some((total, (first, last))) => format!(
+                "\n\nStored: {} tokens, {first} to {last}. This device stores none, until `buddy tokens on`.",
+                short(total)
+            ),
+            None if is_storing => String::new(),
+            None => " `buddy tokens on` stores each day.".into(),
+        };
+        text
+    }
+}
+
+impl Lifetime {
+    /// `by` is what counted today, if it did.
+    fn text(&self, by: Option<&str>) -> String {
+        let Some((first, last)) = self.sums.days else {
+            return "No tokens are stored yet, and none were found today. A day is stored once it is over, in UTC."
+                .into();
+        };
+        let mut text = format!(
+            "Tokens on all your devices, {first} to {last} (UTC)\n\n{}\n",
+            table(&self.sums)
+        );
+        text += &match self.until {
+            Some(until) => format!("Stored until {until}."),
+            None => "Nothing is stored yet. A day is stored once it is over, in UTC.".into(),
+        };
+        if let Some(by) = by {
+            text += &format!(" Today is that of this device alone. Counted by {by}, offline.");
+        }
+        text
+    }
 }
 
 /// The day of this time in UTC, in which ccusage was asked for the days.
@@ -221,23 +410,8 @@ fn today(now: u64) -> Date {
         .date()
 }
 
-fn describe(sums: &Sums, by: &str, warnings: &[String]) -> String {
-    let mut text = match sums.days {
-        Some(days) => table(sums, days, by),
-        None => {
-            format!("{by} found no tokens in the sessions that your agents keep on this device.")
-        }
-    };
-    if !warnings.is_empty() {
-        text += "\n\nSome of it may be missing or wrong. ccusage warns:";
-        for warning in warnings {
-            text += &format!("\n- {warning}");
-        }
-    }
-    text
-}
-
-fn table(sums: &Sums, (first, last): (Date, Date), by: &str) -> String {
+/// By agent and model, and the sums of all. Each line ends with a line break.
+fn table(sums: &Sums) -> String {
     let mut rows = Vec::new();
     for (agent, used) in sorted(&sums.agents, |used| used.tokens.total) {
         // ccusage knows more agents than Buddy, and a name can come from the settings of the user.
@@ -259,7 +433,7 @@ fn table(sums: &Sums, (first, last): (Date, Date), by: &str) -> String {
     let width = names.iter().map(|name| name.chars().count()).max();
     let width = width.unwrap_or_default();
     let mut text = format!(
-        "Tokens in the sessions that your agents still keep, {first} to {last} (UTC)\n\n{:width$}{:>9}{:>9}{:>12}{:>11}{:>9}\n",
+        "{:width$}{:>9}{:>9}{:>12}{:>11}{:>9}\n",
         "", "input", "output", "cache write", "cache read", "total",
     );
     for (name, (_, tokens)) in names.iter().zip(&rows) {
@@ -283,9 +457,6 @@ fn table(sums: &Sums, (first, last): (Date, Date), by: &str) -> String {
             short(sums.all.other)
         );
     }
-    text += &format!(
-        "\nCounted by {by}, offline. Agents delete old sessions, so this can be less than all you ever used."
-    );
     text
 }
 
@@ -328,6 +499,7 @@ mod tests {
             parts,
             total: 11 * input + other,
             models: vec![model],
+            sessions: BTreeMap::new(),
         };
         Day {
             date: date.parse().unwrap(),
@@ -356,7 +528,7 @@ mod tests {
         assert_eq!(inputs, [54_321, 4_320, 4_300]);
         assert_eq!((sums.all.other, sums.today.other), (60, 60));
         assert_eq!(sums.all.total, 11 * 54_321 + 60);
-        let text = |sums: &Sums| describe(sums, "ccusage 20.1.8", &[]);
+        let text = |sums: &Sums| table(sums);
         let mut turned = days();
         turned.reverse();
         assert_eq!(text(&Sums::of(&turned, today)), text(&sums));
@@ -366,13 +538,8 @@ mod tests {
     fn the_table_fits_into_a_terminal_and_nothing_in_it_controls_that() {
         let mut days = days();
         days.push(day("2027-01-02", "claude", &"long".repeat(20), 999, 0));
-        let text = describe(
-            &Sums::of(&days, TODAY.parse().unwrap()),
-            "ccusage 20.1.8",
-            &[],
-        );
-        let table = text.split_once("\n\n").unwrap().1;
-        let table = table.split_once("\n\n60 tokens").unwrap().0;
+        let text = table(&Sums::of(&days, TODAY.parse().unwrap()));
+        let table = text.split_once("\n\n60 tokens").unwrap().0;
         assert!(
             table.lines().all(|line| line.chars().count() <= 80),
             "{text}"

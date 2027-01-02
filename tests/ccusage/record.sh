@@ -15,3 +15,6 @@ ask() {
 ask --version > "$here/version.txt"
 # The line is words for the shell to split.
 ask $(cat "$here/question.txt") > "$here/daily.json"
+for day in 2026-12-30 2026-12-31 2027-01-01; do
+  ask $(cat "$here/question-day.txt") --since $day --until $day > "$here/day-$day.json"
+done

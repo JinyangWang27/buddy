@@ -84,6 +84,12 @@ fn take_away(file: &Path) -> io::Result<()> {
     dead_link(file).map_or(Ok(()), Err)
 }
 
+/// Names a file of the data directory that is in the way.
+fn unwritable(name: &str, why: &io::Error) -> io::Error {
+    let text = format!("cannot replace {name} in the data directory: {why}");
+    io::Error::new(why.kind(), text)
+}
+
 /// The entries of a list in JSON that can be read. One by one, so that an entry of another version costs only itself.
 /// A damaged list counts as empty.
 fn entries<T: DeserializeOwned>(list: &[u8]) -> Vec<T> {
@@ -552,6 +558,27 @@ impl Store {
         self.prepare_home()?;
         let busy = "another `buddy look` is running";
         self.lock("form.lock", busy, FORM_PATIENCE)
+    }
+
+    /// There while the days of `buddy tokens` are to be stored.
+    fn tokens_file(&self) -> PathBuf {
+        self.home.join("tokens.json")
+    }
+
+    /// What `turn_tokens_on` kept. `None` if the user has not turned it on.
+    pub fn tokens_switch(&self) -> io::Result<Option<Vec<u8>>> {
+        self.read_kept(&self.tokens_file())
+    }
+
+    /// Of two that replace it at once, either one is kept, and both say that it is on.
+    pub fn turn_tokens_on(&self, state: &[u8]) -> io::Result<()> {
+        let replaced = self.replace_unlocked(&self.tokens_file(), state);
+        replaced.map_err(|e| unwritable("tokens.json", &e))
+    }
+
+    pub fn turn_tokens_off(&self) -> io::Result<()> {
+        let taken = take_away(&self.tokens_file());
+        taken.map_err(|e| unwritable("tokens.json", &e))
     }
 
     fn usage_file(&self) -> PathBuf {

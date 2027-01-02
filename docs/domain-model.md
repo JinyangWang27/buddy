@@ -27,15 +27,16 @@
 | `at` | Milliseconds since the Unix epoch by the writer's clock |
 | `host`, `session` | The agent by its name for `buddy connect`, such as `claude`, and the host's session ID |
 | `project` | Last part of the session's working directory |
-| `kind` | `working`, `needs_you`, `finished`, `ended`, `opened`, `hatched`, `renamed`, `transformed` or [`evolved`](#the-event-of-an-evolution). Readers skip kinds they do not know. |
+| `kind` | `working`, `needs_you`, `finished`, `ended`, `opened`, `hatched`, `renamed`, `transformed`, [`evolved`](#the-event-of-an-evolution) or [`used`](#the-tokens-of-a-day). Readers skip kinds they do not know. |
 | `bottle` | Only for `opened`, the ID of the event whose bottle was opened |
 | `buddy`, `name` | For `hatched`, the new Buddy ID. For `renamed`, `transformed` and `evolved`, the ID of the Buddy that changes. `transformed` and `evolved` have no `name`. The name has 1 to 32 characters without control characters. |
 | `species` | Only for `hatched` and `transformed`: `glint`, `sprout`, `ripple`, `ember`, `pebble` or `dragon`. A newer version may write another one, of 1 to 32 lowercase letters. A reader ignores a hatch, a rename or a change of species that breaks these rules. |
 | `form` | Only for [`evolved`](#the-event-of-an-evolution), the key of the form |
+| `day`, `by`, `models`, `sessions` | Only for [`used`](#the-tokens-of-a-day) |
 
 Host, project, device names and the Buddy's name may come from another device. Where Buddy shows them or the name of a session, also in its JSON output, a `?` stands for each control character and for each character that sets the direction of the text: U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069. Other invisible characters stay, such as the U+200D that joins the parts of an emoji. The event keeps the text as it was written, and a Buddy whose name holds direction characters counts, so that all versions agree on who it is.
 
-An opened event carries the host, session and project of its bottle. Its device is the one where the bottle was opened. A hatched, renamed, transformed or evolved event belongs to no session, so its host, session and project are empty.
+An opened event carries the host, session and project of its bottle. Its device is the one where the bottle was opened. A hatched, renamed, transformed or evolved event belongs to no session, so its host, session and project are empty. A used event belongs to an agent and to no single session, so its session and project are empty.
 
 ### The Buddy
 
@@ -96,6 +97,35 @@ It has one of six species. Five stand for the five elements: glint for metal, sp
 - **There twice, it counts once,** also under two event IDs and in two logs.
 - **The schema version stays 1.** Older versions skip the kind, and their sync takes the line in and sends it on unchanged, as with [the kinds before it](decisions/011-identity-from-the-event-logs.md#versions-that-do-not-know-it). Tried with a build of version 0.6.0: with these events in the logs, `status`, `level`, `line` and `watch` say the same as without them, and its sync brings them to another device.
 
+### The tokens of a day
+
+After `buddy tokens on`, [`buddy tokens`](tokens.md#a-lifetime-of-tokens) writes an event of the kind `used` for each agent and each day that is over. [How it adds up](tokens.md#how-it-adds-up) says what follows from it, and [decision 042](decisions/042-a-lifetime-of-tokens.md) why.
+
+```json
+{"v":1, "id":"…", "device":"…", "device_label":"desk", "at":1798848000000,
+ "host":"claude", "session":"", "project":"", "kind":"used",
+ "day":"2026-12-31", "by":"ccusage 20.1.8",
+ "models":{"claude-opus-4-5-20251101":[697,35447,83554,2886968]},
+ "sessions":{"9f2c41d07be6a835":[3006666,58210]}}
+```
+
+| Field | For `used` |
+| --- | --- |
+| `v`, `id`, `device`, `device_label`, `at` | As in [every event](#events). The time decides nothing about the count. |
+| `host` | The agent, as ccusage calls it. That can be one that Buddy does not listen to. |
+| `session`, `project` | Empty |
+| `day` | The day in UTC that was counted, in this form only |
+| `by` | What counted, with its version. Versions are compared by their three numbers. One that cannot be read counts as the oldest. |
+| `models` | For each model, its tokens of input, output, cache writes and cache reads |
+| `sessions` | For each session, its tokens on that day, and the second of the day in which it was last active, counted from 1. 0 means that ccusage did not say. Both ends of a second count as the same. |
+
+- **It always holds the whole day,** and never what was added since an earlier one. An event is never changed. A later one may take its place.
+- **The tokens of the day are the sum of its sessions.** What they have beyond those of the models belongs to no model and is none of the four parts, such as some tokens of reasoning. A session counts with its total or with the sum of its four parts, whichever is higher, because for Codex the first can be lower.
+- **The name of a session is a hash of its ID,** FNV-1a with 64 bits, as 16 hexadecimal digits. Of an ID that is a path, only the last part counts. Two sessions with one name are added and count as one.
+- **If the sessions do not add up to the day,** as ccusage says it for some of Qwen Code, or if there are more than 4096, there is a single one that stands for the day: with the hash of the device ID as its name, all tokens of the day, and 0. No other device has that one.
+- **It leaves no bottle, earns no [XP](progression.md#what-earns-xp) and does not end a [nap](#napping).**
+- **The schema version stays 1.** Older versions skip the kind, and their sync takes the line in and sends it on unchanged. Tried with a build of version 0.7.0.
+
 ### What cannot be read
 
 Every command that shows what the logs hold says so if it could not read all of them. There is one notion for all, a gap:
@@ -120,6 +150,7 @@ These are no gaps, and nothing is said:
 | `buddy watch` | `some logs unread` in the sky above the level, where [there is room for the level](progression.md) and no message. Enter without a bottle says it in every size, and leaving the view writes the line of the other commands. |
 | `buddy frames` | `incomplete` in the [state](agent-integration.md#inside-claude-code). The mod shows it as text. |
 | `buddy hatch`, `buddy rename`, `buddy species`, `buddy evolve` | Fail and write nothing |
+| `buddy tokens` | One line on stderr if it shows [a lifetime](tokens.md#a-lifetime-of-tokens). If it is to store days and the log of this device cannot be read, it stores none, and the exit code is 1. |
 | `buddy sync`, `buddy sync restore`, `buddy sync keep` | Fail if this device's own log cannot be opened, also behind a link that leads nowhere. Nothing is sent, and neither this device's log nor the copy of it is replaced then. A log of another device that cannot be read is replaced by the copy that arrives, or [skipped and named](sync.md#a-log-that-is-skipped). Damaged lines [never leave the device](sync.md#the-contract-of-a-transport). |
 | `buddy hook` | Never fails and never writes to stdout, as always. Behind a link that leads nowhere, its event is lost, and it says so on stderr. |
 
@@ -144,7 +175,7 @@ Without `BUDDY_HOME`, and on Linux `XDG_DATA_HOME` or on Windows `LOCALAPPDATA`,
 
 **No line is too long to count.** What a newer Buddy adds to an event is kept when the log is sent, whatever its size, and a limit would make versions disagree about what counts. So a line must not cost a view much more memory than its size, because whoever can write to the sync repository chooses what is in it:
 
-- **A view** holds only the fields that an event can have. It checks the others and holds nothing of them, whether they are one long text, a list of a million numbers or a million fields.
+- **A view** holds only the fields that an event can have. It checks the others and holds nothing of them, whether they are one long text, a list of a million numbers or a million fields. Of the two fields that hold more than a text, `models` and `sessions`, it holds at most 4096 names with up to five numbers each. One with more, or of another shape, counts as if it held nothing, and the event is then none that this version understands. That limit is for each line: a log of nothing but such events can cost a view about three times as much as one of others.
 - **A sync** also needs the names and places of all fields in a line, because it compares and sends them in a fixed order. So does every command that [compares the log here with what was sent](sync.md#between-two-syncs), such as `buddy status` and `buddy hatch` once sync is set up. This list exists for one or two lines at a time. A long value costs nothing more in it, but each field does. What is kept for the comparison of two logs is one text for each event.
 - The [limits of a sync](sync.md#the-contract-of-a-transport) hold for a whole log, so for a single line too. They are checked before a log is read. Nothing limits a log that something else than Buddy puts into `events/`.
 
@@ -194,7 +225,7 @@ These limits live in `src/events.rs`:
 The Buddy naps while no session waits or works and the last event is at least 10 minutes old. That shows that nothing is happening.
 
 - It comes after waiting and before everything else. Unopened bottles do not keep it awake.
-- Any new event in any log wakes it, also an opened bottle or one from another device.
+- Any new event in any log wakes it, also an opened bottle or one from another device. Only [the tokens of a day](#the-tokens-of-a-day) do not: that Buddy counts is nothing that happens.
 - Before the first event it is awake.
 - An event 10 minutes or more ahead of the clock does not end the quiet until then. Otherwise a device with a wrong date would keep the Buddy awake. This is only about the quiet time. A session that the views count as waiting or working keeps the Buddy awake, also one from a device whose [clock is ahead](sync.md#open-questions).
 

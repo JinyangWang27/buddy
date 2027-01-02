@@ -17,7 +17,7 @@
 | `buddy device-name [NAME]` | 显示或设置这台设备在漂流瓶里的名字。Buddy 从不记录主机名。 |
 | `buddy line` | 用一行显示有多少会话在等你、已完成和正在工作，可放进[状态栏或 shell 提示符](status-line.md) |
 | `buddy usage` | Claude Code 的 5 小时限额和每周限额用了多少，前提是它的[状态栏](status-line.md#the-limits-of-claude-code)已把这些数据传过来 |
-| `buddy tokens` | 在仍保留着的会话里，你的智能体用了多少 [token](tokens.md)，按智能体和模型列出。由 [ccusage](https://github.com/ccusage/ccusage) 离线统计，它要你自己安装。 |
+| `buddy tokens` | 在仍保留着的会话里，你的智能体用了多少 [token](tokens.md)，按智能体和模型列出。运行 `buddy tokens on` 之后，每一天的用量都会留下来，即使会话已被删除，而且你所有设备的日子会加在一起。由 [ccusage](https://github.com/ccusage/ccusage) 离线统计，它要你自己安装。 |
 | `cargo test --no-fail-fast 2>&1 \| buddy run test-failures`、`pytest 2>&1 \| buddy run test-failures` | 只显示[失败的测试](test-results.md)，每个都带位置和错误信息 |
 | `buddy skills`、`buddy learn NAME`、`buddy run NAME`、`buddy forget NAME` | [给智能体用的一条短命令](test-results.md#a-command-for-your-agent)：由仓库提供、经你批准的测试命令，返回同样简短的结果 |
 

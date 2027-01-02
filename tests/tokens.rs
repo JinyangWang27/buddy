@@ -16,6 +16,18 @@ use tempfile::{TempDir, tempdir};
 const VERSION: &str = include_str!("ccusage/version.txt");
 const QUESTION: &str = include_str!("ccusage/question.txt");
 const DAILY: &str = include_str!("ccusage/daily.json");
+/// What is added to the question for one day, without that day.
+const QUESTION_DAY: &str = include_str!("ccusage/question-day.txt");
+/// The answers for each day that is in `DAILY`.
+const DAYS: [(&str, &str); 3] = [
+    ("2026-12-30", include_str!("ccusage/day-2026-12-30.json")),
+    ("2026-12-31", include_str!("ccusage/day-2026-12-31.json")),
+    ("2027-01-01", include_str!("ccusage/day-2027-01-01.json")),
+];
+const NOTHING: &str = r#"{"daily":[],"totals":{"totalTokens":0}}"#;
+
+/// The ID, the tokens, and the minute of the day in which it was last active.
+type Session<'a> = (&'a str, u64, u64);
 
 /// What is on a device for these tests. Nothing else is on the `PATH`.
 struct Device {
@@ -46,6 +58,10 @@ impl Device {
             r#"
 if [ "$1" = --version ]; then /bin/cat "$dir/version.txt"; exit; fi
 echo "$*" > "$dir/arguments"
+echo "$*" >> "$dir/all-arguments"
+for last; do :; done
+if [ -e "$dir/day-$last.sh" ]; then . "$dir/day-$last.sh"; fi
+if [ -e "$dir/day-$last.json" ]; then /bin/cat "$dir/day-$last.json"; exit; fi
 pwd -P > "$dir/folder"
 echo "$CCUSAGE_TELEMETRY_DISABLED$LOG_LEVEL" > "$dir/telemetry"
 /bin/cat ccusage.json > "$dir/settings"
@@ -61,6 +77,9 @@ if [ -e "$dir/fails" ]; then exit 3; fi
             self.script(
                 "if \"%1\"==\"--version\" (type \"%dir%\\version.txt\" & exit /b 0)\r\n\
                  >\"%dir%\\arguments\" echo %*\r\n\
+                 >>\"%dir%\\all-arguments\" echo %*\r\n\
+                 for %%a in (%*) do set \"last=%%~a\"\r\n\
+                 if exist \"%dir%\\day-%last%.json\" (type \"%dir%\\day-%last%.json\" & exit /b 0)\r\n\
                  >\"%dir%\\folder\" cd\r\n\
                  >\"%dir%\\telemetry\" echo %CCUSAGE_TELEMETRY_DISABLED%%LOG_LEVEL%\r\n\
                  >\"%dir%\\settings\" type ccusage.json\r\n\
@@ -110,6 +129,87 @@ if [ -e "$dir/fails" ]; then exit 3; fi
         assert!(output.status.success(), "{output:?}");
         assert!(output.stderr.is_empty(), "{output:?}");
         String::from_utf8(output.stdout).unwrap()
+    }
+
+    /// The same with its answers for single days.
+    fn install_with_days(&self) {
+        self.install(VERSION, DAILY);
+        for (day, answer) in DAYS {
+            fs::write(self.path(&format!("day-{day}.json")), answer).unwrap();
+        }
+    }
+
+    /// A stand-in that knows only these days of Claude Code. Each has its sessions.
+    fn knows(&self, version: &str, days: &[(&str, &[Session])]) {
+        let tokens = |tokens: u64| json!({"inputTokens": tokens, "outputTokens": 0, "cacheCreationTokens": 0, "cacheReadTokens": 0, "totalTokens": tokens});
+        let with = |mut value: Value, more: Value| {
+            let more = more.as_object().unwrap().clone();
+            value.as_object_mut().unwrap().extend(more);
+            value
+        };
+        let total = |sessions: &[Session]| sessions.iter().map(|(_, used, _)| used).sum();
+        let row = |(day, sessions): &(&str, &[Session])| {
+            let total: u64 = total(sessions);
+            let model = with(tokens(total), json!({"modelName": "opus"}));
+            let agent = with(
+                tokens(total),
+                json!({"agent": "claude", "modelBreakdowns": [model]}),
+            );
+            json!({"period": day, "totalTokens": total, "agents": [agent]})
+        };
+        let all: u64 = days.iter().map(|(_, sessions)| total(sessions)).sum();
+        let rows: Vec<_> = days.iter().map(row).collect();
+        let daily = json!({"daily": rows, "totals": {"totalTokens": all}});
+        self.install(&format!("ccusage {version}\n"), &daily.to_string());
+        for entry in fs::read_dir(self.dir.path()).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap();
+            if name.starts_with("day-") || name == "all-arguments" {
+                fs::remove_file(path).unwrap();
+            }
+        }
+        for day in days {
+            let (date, sessions) = day;
+            let sessions = sessions.iter().map(|(id, used, minute)| {
+                let last = format!("{date}T{:02}:{:02}:00.000Z", minute / 60, minute % 60);
+                let more =
+                    json!({"agent": "claude", "period": id, "metadata": {"lastActivity": last}});
+                with(tokens(*used), more)
+            });
+            let sessions: Vec<_> = sessions.collect();
+            let answer = json!({"daily": [row(day)], "session": sessions, "totals": {"totalTokens": total(day.1)}});
+            fs::write(self.path(&format!("day-{date}.json")), answer.to_string()).unwrap();
+        }
+    }
+
+    /// How often ccusage was asked for one day since `knows`.
+    fn asked_for_days(&self) -> usize {
+        let all = fs::read_to_string(self.path("all-arguments")).unwrap_or_default();
+        all.lines().filter(|line| line.contains("--since")).count()
+    }
+
+    /// Without the day of today, which is not over, so that no test depends on when it runs.
+    fn lifetime(&self) -> Value {
+        let answer: Value = serde_json::from_str(&self.said(&["--json"])).unwrap();
+        answer["lifetime"].clone()
+    }
+
+    /// Every record in the log of this device, without what differs from run to run.
+    fn records(&self) -> Vec<Value> {
+        let Ok(id) = fs::read_to_string(self.path("home/buddy/device-id")) else {
+            return Vec::new();
+        };
+        let log = self.path(&format!("home/buddy/events/{id}.jsonl"));
+        let log = fs::read_to_string(log).unwrap_or_default();
+        let lines = log.lines().map(|line| {
+            let mut event: Value = serde_json::from_str(line).unwrap();
+            let fields = event.as_object_mut().unwrap();
+            for name in ["id", "device", "device_label", "at"] {
+                assert!(fields.remove(name).is_some(), "{name}: {line}");
+            }
+            event
+        });
+        lines.collect()
     }
 
     /// Why it failed. Then nothing may be on stdout, which a program could take for an answer.
@@ -185,10 +285,15 @@ fn the_counts_of_ccusage_are_shown_and_none_is_kept() {
     for part in [
         "\nClaude Code                       27     1.5K        3.4K      71.0K    75.9K\n",
         "\n60 tokens in the totals are in none of the other columns",
-        "Counted by ccusage 20.1.8, offline. Agents delete old sessions, so this can be less than all you ever used.",
+        "Counted by ccusage 20.1.8, offline. Agents delete old sessions, so this can be less than all you ever used. `buddy tokens on` stores each day.",
     ] {
         assert!(text.contains(part), "{text}");
     }
+
+    assert_eq!(
+        (&answer["storing"], &answer["lifetime"]),
+        (&json!(false), &Value::Null)
+    );
 
     // No event, no count and no ID of a device.
     let settings = Path::new("ccusage").join("ccusage.json");
@@ -313,7 +418,7 @@ fn what_ccusage_warns_of_stands_beside_the_counts() {
     let text = device.said(&[]);
     assert!(text.contains("\nAll  ") && text.ends_with(&end), "{text}");
     // Most of all if that was everything.
-    device.install(VERSION, r#"{"daily":[],"totals":{"totalTokens":0}}"#);
+    device.install(VERSION, NOTHING);
     let text = device.said(&[]);
     assert!(text.starts_with("ccusage 20.1.8 found no tokens"), "{text}");
     assert!(text.ends_with(&end), "{text}");
@@ -388,4 +493,408 @@ fn a_signal_ends_ccusage_too() {
     let output = child.wait_with_output().unwrap();
     assert_eq!(refusal_in(&output), "stopped by a signal");
     assert!(test_kill_process(id).is_err());
+}
+
+#[test]
+fn storing_starts_only_after_a_yes_that_says_what_is_read_stored_and_synced() {
+    let device = Device::new();
+    device.install_with_days();
+    // There is no terminal to ask in.
+    let output = device.run(&["on"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let said = String::from_utf8(output.stdout).unwrap();
+    for part in [
+        "- Read: ",
+        "- Stored: ",
+        "- Synced: ",
+        "Nothing runs by itself.",
+    ] {
+        assert!(said.contains(part), "{said}");
+    }
+    assert!(!device.path("home/buddy").exists());
+    assert!(
+        !device.path("arguments").exists(),
+        "ccusage ran before the yes"
+    );
+
+    // Without an answer of ccusage, it stays off.
+    device.install("ccusage 20.0.46\n", DAILY);
+    assert_eq!(device.run(&["on", "--yes"]).status.code(), Some(1));
+    assert!(device.records().is_empty());
+    assert!(!device.path("home/buddy/tokens.json").exists());
+
+    device.install_with_days();
+    let said = device.said(&["on", "--yes"]);
+    assert!(said.contains("Asking ccusage about 3 days."), "{said}");
+    assert!(
+        said.ends_with("3 days stored. `buddy tokens` shows the total.\n"),
+        "{said}"
+    );
+    let question = format!(
+        "{} --since 2027-01-01 --until 2027-01-01",
+        QUESTION_DAY.trim()
+    );
+    assert_eq!(device.noted("arguments").replace('"', ""), question);
+    assert!(device.said(&["on"]).ends_with("Nothing was changed.\n"));
+}
+
+#[test]
+fn stored_days_outlive_the_sessions_and_hold_nothing_but_counts() {
+    let device = Device::new();
+    device.install_with_days();
+    device.said(&["on", "--yes"]);
+    let records = device.records();
+    // The IDs in the made-up sessions are all that could tell one from another.
+    let written = json!(records).to_string();
+    for private in ["1111", "2222", "3333", "rollout", "web", "/"] {
+        assert!(!written.contains(private), "{private}: {written}");
+    }
+    assert_eq!(
+        records[0],
+        json!({"v": 1, "host": "claude", "session": "", "project": "", "kind": "used", "day": "2026-12-30", "by": "ccusage 20.1.8",
+            "models": {"claude-opus-4-5-20251101": [10, 500, 2000, 30000]}, "sessions": {"0dfcf121ed9d6923": [32510, 86341]}})
+    );
+    let days: Vec<_> = records.iter().map(|r| (&r["day"], &r["host"])).collect();
+    let [first, second, third] = ["2026-12-30", "2026-12-31", "2027-01-01"].map(|day| json!(day));
+    let [claude, codex, qwen] = ["claude", "codex", "qwen"].map(|host| json!(host));
+    assert_eq!(
+        days,
+        [
+            (&first, &claude),
+            (&second, &claude),
+            (&second, &codex),
+            (&third, &qwen)
+        ]
+    );
+
+    let lifetime = device.lifetime();
+    assert_eq!(
+        lifetime["all"],
+        json!({"input": 2027, "output": 1800, "cache_write": 3400, "cache_read": 79000, "other": 60, "total": 86287})
+    );
+    assert_eq!(lifetime["stored_until"], "2027-01-01");
+    assert_eq!(lifetime["agents"][0]["models"][1]["total"], 9_705);
+    assert_eq!(device.records(), records, "the same days were stored again");
+
+    // The agents delete everything.
+    device.install(VERSION, NOTHING);
+    for (day, _) in DAYS {
+        fs::write(device.path(&format!("day-{day}.json")), NOTHING).unwrap();
+    }
+    assert_eq!(device.lifetime(), lifetime);
+    let text = device.said(&[]);
+    assert!(
+        text.starts_with("Tokens on all your devices, 2026-12-30 to 2027-01-01 (UTC)\n"),
+        "{text}"
+    );
+    let end = "\nStored until 2027-01-01. Today is that of this device alone. Counted by ccusage 20.1.8, offline.\n";
+    assert!(text.ends_with(end), "{text}");
+    assert_eq!(device.records(), records);
+
+    // Without ccusage too. Then it fails all the same, because nobody knows what is missing.
+    let output = device.run_with(device.path("here").as_os_str(), &["--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(answer["lifetime"], lifetime);
+    assert!(
+        answer.get("kept").is_none() && answer.get("by").is_none(),
+        "{answer}"
+    );
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        error.starts_with("buddy tokens: there is no ccusage"),
+        "{error}"
+    );
+
+    // What is stored stays when it is turned off, and nothing is added.
+    assert!(device.said(&["off"]).ends_with("What is stored stays.\n"));
+    assert!(device.said(&["off"]).ends_with("Nothing was changed.\n"));
+    device.knows("20.1.8", &[("2026-12-29", &[("x", 7, 1)])]);
+    let text = device.said(&[]);
+    assert!(
+        text.starts_with("Tokens in the sessions that your agents still keep"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Stored: 86.3K tokens, 2026-12-30 to 2027-01-01."),
+        "{text}"
+    );
+    assert_eq!((device.records(), device.asked_for_days()), (records, 0));
+}
+
+/// The same for the command as `a_warning_and_the_highest_total_never_ask_for_opposite_things` for the rules.
+#[test]
+fn a_newer_ccusage_lowers_a_whole_day_and_a_warning_keeps_one_from_rising() {
+    const DAY: &str = "2026-12-30";
+    let device = Device::new();
+    let total = || device.lifetime()["all"]["total"].as_u64().unwrap();
+    device.knows(
+        "20.1.0",
+        &[
+            (DAY, &[("x", 500, 60), ("y", 700, 90)]),
+            ("2026-12-31", &[("z", 80, 60)]),
+        ],
+    );
+    device.said(&["on", "--yes"]);
+    assert_eq!(total(), 1_280);
+
+    // The same version counts more, as when the parent of a fork is gone, and says so.
+    let warning = "WARN  claude: could not find a parent. Replayed usage may be counted twice.\n";
+    fs::write(device.path("complaint"), warning).unwrap();
+    device.knows("20.1.0", &[(DAY, &[("x", 900, 60), ("y", 700, 90)])]);
+    assert_eq!((total(), device.asked_for_days()), (1_280, 0));
+    // A newer one counts less of a whole day, which the warning does not stop.
+    device.knows("20.1.8", &[(DAY, &[("x", 300, 60), ("y", 700, 90)])]);
+    assert_eq!((total(), device.asked_for_days()), (1_080, 1));
+    // Without the warning, more counts again.
+    fs::remove_file(device.path("complaint")).unwrap();
+    device.knows("20.1.8", &[(DAY, &[("x", 350, 60), ("y", 700, 90)])]);
+    assert_eq!(total(), 1_130);
+    assert_eq!(device.records().len(), 4);
+
+    // A still newer one finds less because a transcript is gone. It is asked for that day once and not each time.
+    device.knows("20.2.0", &[(DAY, &[("y", 700, 90)])]);
+    assert_eq!((total(), device.asked_for_days()), (1_130, 1));
+    assert_eq!((total(), device.asked_for_days()), (1_130, 1));
+    // An older one changes nothing.
+    device.knows("20.1.0", &[(DAY, &[("x", 5_000, 60), ("y", 700, 90)])]);
+    assert_eq!((total(), device.asked_for_days()), (1_130, 0));
+    assert_eq!(device.records().len(), 4);
+}
+
+/// A day is asked for with all its agents, so the warning has to hold also if it was asked for because of another one.
+#[test]
+fn a_warning_about_one_agent_holds_when_another_one_rises_on_the_same_day() {
+    let device = Device::new();
+    device.install_with_days();
+    device.said(&["on", "--yes"]);
+    let before = device.records();
+    // Each agent of that day has a thousand more.
+    let raised = |answer: &str, days: usize| {
+        let mut answer: Value = serde_json::from_str(answer).unwrap();
+        let add = |number: &mut Value, more: u64| *number = json!(number.as_u64().unwrap() + more);
+        let rows = answer["daily"].as_array_mut().unwrap();
+        for row in rows.iter_mut().filter(|row| row["period"] == "2026-12-31") {
+            add(&mut row["totalTokens"], 2_000);
+            for used in row["agents"].as_array_mut().unwrap() {
+                add(&mut used["totalTokens"], 1_000);
+            }
+        }
+        if days == 1 {
+            for session in answer["session"].as_array_mut().unwrap() {
+                if session["agent"] == "codex" || session["totalTokens"] == 9_705 {
+                    add(&mut session["totalTokens"], 1_000);
+                }
+            }
+        }
+        add(&mut answer["totals"]["totalTokens"], 2_000);
+        answer.to_string()
+    };
+    fs::write(device.path("daily.json"), raised(DAILY, 3)).unwrap();
+    fs::write(device.path("day-2026-12-31.json"), raised(DAYS[1].1, 1)).unwrap();
+    let warning = "WARN  codex: could not find a parent. Replayed usage may be counted twice.\n";
+    fs::write(device.path("complaint"), warning).unwrap();
+    device.said(&["--json"]);
+    let records = device.records();
+    let added: Vec<_> = records[before.len()..].iter().map(|r| &r["host"]).collect();
+    assert_eq!(added, ["claude"]);
+    fs::remove_file(device.path("complaint")).unwrap();
+    device.said(&["--json"]);
+    assert_eq!(device.records().last().unwrap()["host"], "codex");
+}
+
+/// The day is far ahead, so that it does not depend on when the test runs.
+#[test]
+fn a_day_that_is_not_over_counts_and_is_not_stored() {
+    let device = Device::new();
+    device.knows("20.1.8", &[("2999-01-01", &[("x", 500, 60)])]);
+    device.said(&["on", "--yes"]);
+    let lifetime = device.lifetime();
+    assert_eq!(
+        (&lifetime["all"]["total"], &lifetime["stored_until"]),
+        (&json!(500), &Value::Null)
+    );
+    assert_eq!((device.records().len(), device.asked_for_days()), (0, 0));
+    let text = device.said(&[]);
+    assert!(
+        text.contains("\nNothing is stored yet. A day is stored once it is over, in UTC."),
+        "{text}"
+    );
+}
+
+/// Their sessions may be gone before the faulty one can be counted.
+#[cfg(unix)]
+#[test]
+fn a_day_that_ccusage_cannot_answer_keeps_no_other_from_being_stored() {
+    let device = Device::new();
+    device.install_with_days();
+    fs::write(
+        device.path("day-2026-12-30.sh"),
+        "echo 'it is odd' >&2; exit 3",
+    )
+    .unwrap();
+    let output = device.run(&["on", "--yes"]);
+    assert_eq!(output.status.code(), Some(1));
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(error.trim_end().ends_with(" failed: it is odd"), "{error}");
+    let days: Vec<_> = device.records().iter().map(|r| r["day"].clone()).collect();
+    assert_eq!(days, ["2026-12-31", "2026-12-31", "2027-01-01"]);
+    // It is asked for again until it answers, and what is stored shows meanwhile.
+    let output = device.run(&["--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(answer["lifetime"]["all"]["total"], 53_777);
+    fs::remove_file(device.path("day-2026-12-30.sh")).unwrap();
+    assert_eq!(device.lifetime()["all"]["total"], 86_287);
+}
+
+#[cfg(unix)]
+#[test]
+fn turning_it_off_stops_a_run_that_stores_days() {
+    let device = Device::new();
+    device.install_with_days();
+    fs::write(
+        device.path("day-2026-12-31.sh"),
+        "/bin/rm \"$dir/home/buddy/tokens.json\"",
+    )
+    .unwrap();
+    device.said(&["on", "--yes"]);
+    let days: Vec<_> = device.records().iter().map(|r| r["day"].clone()).collect();
+    assert_eq!(days, ["2026-12-30"]);
+    assert!(!device.path("home/buddy/tokens.json").exists());
+}
+
+/// Names can come from another device, and may control neither a terminal nor whoever shows the JSON.
+#[test]
+fn names_of_other_devices_are_shown_without_what_controls_a_terminal() {
+    let device = Device::new();
+    device.install(VERSION, NOTHING);
+    let events = device.path("home/buddy/events");
+    fs::create_dir_all(&events).unwrap();
+    let id = "00000000-0000-4000-8000-00000000000b";
+    let line = json!({
+        "v": 1, "id": "1", "device": id, "device_label": "desk", "at": 1, "host": "ev\u{202e}il\u{1b}[2J",
+        "session": "", "project": "", "kind": "used", "day": "2026-12-31", "by": "ccusage 20.1.8",
+        "models": {"m\u{1b}[2J": [5, 0, 0, 0]}, "sessions": {"x": [5, 9]},
+    });
+    fs::write(events.join(format!("{id}.jsonl")), format!("{line}\n")).unwrap();
+    let lifetime = device.lifetime();
+    assert_eq!(lifetime["agents"][0]["agent"], "ev?il?[2J");
+    assert_eq!(lifetime["agents"][0]["models"][0]["model"], "m?[2J");
+    // This device stores nothing itself.
+    let text = device.said(&[]);
+    assert!(
+        text.contains("Stored: 5 tokens, 2026-12-31 to 2026-12-31. This device stores none, "),
+        "{text}"
+    );
+}
+
+/// The same for the command as `equal_totals_alone_never_make_two_days_one` and
+/// `a_more_complete_copy_counts_before_one_of_a_newer_version` for the rules.
+#[test]
+fn two_devices_add_up_and_only_a_session_that_both_have_counts_once() {
+    const DAY: &str = "2026-12-30";
+    let [one, other] = [Device::new(), Device::new()];
+    let exchange = || {
+        for (from, to) in [(&one, &other), (&other, &one)] {
+            let id = fs::read_to_string(from.path("home/buddy/device-id")).unwrap();
+            let log = format!("home/buddy/events/{id}.jsonl");
+            fs::copy(from.path(&log), to.path(&log)).unwrap();
+        }
+        let [one, other] = [one.lifetime(), other.lifetime()];
+        assert_eq!(one, other);
+        one["all"]["total"].as_u64().unwrap()
+    };
+    // The same total of other sessions.
+    one.knows("20.1.0", &[(DAY, &[("x", 500, 60)])]);
+    other.knows("20.1.8", &[(DAY, &[("y", 500, 60)])]);
+    for device in [&one, &other] {
+        device.said(&["on", "--yes"]);
+    }
+    assert_eq!(exchange(), 1_000);
+    // A session was copied and went on where the older version is.
+    one.knows("20.1.0", &[("2026-12-31", &[("s", 900, 1_200)])]);
+    other.knows("20.1.8", &[("2026-12-31", &[("s", 300, 600)])]);
+    for device in [&one, &other] {
+        device.said(&[]);
+    }
+    assert_eq!(exchange(), 1_900);
+}
+
+#[test]
+fn storing_gives_no_xp_and_changes_nothing_else_that_the_logs_say() {
+    let device = Device::new();
+    device.install_with_days();
+    let buddy = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_buddy"))
+            .args(args)
+            .env("BUDDY_HOME", device.path("home/buddy"))
+            .env("HOME", device.path("home"))
+            .env("PATH", "")
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    };
+    // Makes the folder of the logs.
+    buddy(&["hatch", "Momo"]);
+    let log = fs::read_dir(device.path("home/buddy/events"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let hatched: Value = serde_json::from_str(&fs::read_to_string(&log).unwrap()).unwrap();
+    let mut old = hatched.clone();
+    old["at"] = json!(1_000_000_000_000_u64);
+    fs::write(&log, format!("{old}\n")).unwrap();
+    let before = [&["level", "--json"][..], &["status", "--json"]].map(buddy);
+    device.said(&["on", "--yes"]);
+    assert_eq!(
+        [&["level", "--json"][..], &["status", "--json"]].map(buddy),
+        before
+    );
+}
+
+#[test]
+fn nothing_is_stored_while_the_log_may_lack_days_that_were_sent() {
+    let device = Device::new();
+    device.install_with_days();
+    device.said(&["on", "--yes"]);
+    let id = fs::read_to_string(device.path("home/buddy/device-id")).unwrap();
+    let data = device.path("home/buddy");
+    fs::remove_file(data.join(format!("events/{id}.jsonl"))).unwrap();
+    fs::write(
+        data.join("sync.json"),
+        r#"{"transport":"git","url":"/nowhere"}"#,
+    )
+    .unwrap();
+    fs::write(
+        data.join("sync-status.json"),
+        json!({"attempt": 1, "is_held_back": true}).to_string(),
+    )
+    .unwrap();
+    let output = device.run(&[]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        error.starts_with("buddy tokens: no day was stored: "),
+        "{error}"
+    );
+    assert!(device.records().is_empty());
+    // It is no lifetime of nothing, and what ccusage found is still there.
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        said.starts_with("Tokens in the sessions that your agents still keep"),
+        "{said}"
+    );
+    assert!(!said.contains("`buddy tokens on`"), "{said}");
+    // Without ccusage either, there is no answer at all.
+    let output = device.run_with(device.path("here").as_os_str(), &[]);
+    assert!(output.stdout.is_empty(), "{output:?}");
+    // A log of another device is only a copy, and does not stop this one.
+    fs::remove_file(data.join("sync.json")).unwrap();
+    fs::create_dir(data.join("events/00000000-0000-4000-8000-00000000000b.jsonl")).unwrap();
+    let output = device.run(&[]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(device.records().len(), 4);
 }

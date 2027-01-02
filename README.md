@@ -266,7 +266,7 @@ For a Hermes session from version 1.1 on, the jump works only in tmux, Rex and c
 | `buddy device-name [NAME]` | Shows or sets what this device is called in a bottle. Buddy never records the host name. |
 | `buddy line` | How many sessions wait, have finished and work, in one line for [a status line or a shell prompt](docs/agent-integration.md#one-line-for-a-status-line) |
 | `buddy usage` | How much of its 5-hour and weekly limit Claude Code has used, once its [status line](docs/agent-integration.md#the-limits-of-claude-code) passes that on |
-| `buddy tokens` | How many [tokens](docs/tokens.md) your agents have used in the sessions that they still keep, by agent and model. [ccusage](https://github.com/ccusage/ccusage) counts them, offline, and you install that yourself. |
+| `buddy tokens` | How many [tokens](docs/tokens.md) your agents have used in the sessions that they still keep, by agent and model. After `buddy tokens on`, those of each day stay, also when the sessions are deleted, and the days of all your devices add up. [ccusage](https://github.com/ccusage/ccusage) counts them, offline, and you install that yourself. |
 | `cargo test --no-fail-fast 2>&1 \| buddy run test-failures`, `pytest 2>&1 \| buddy run test-failures` | Only [the tests that failed](docs/agent-integration.md#only-the-tests-that-failed), each with its place and message |
 | `buddy skills`, `buddy learn NAME`, `buddy run NAME`, `buddy forget NAME` | [One short command for your agent](docs/agent-integration.md#a-command-for-your-agent): a test command that a repository brings and you have approved, with the same short answer |
 

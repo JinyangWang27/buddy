@@ -90,6 +90,9 @@ New in 0.2.0.
 | Linux without a network | The same answer. No connection was tried, and no file was written but the settings for ccusage. |
 | A damaged history of Hermes Agent | The others were counted, and the warning stood below |
 | 169 MB of sessions on Linux | 60 milliseconds |
+| `buddy tokens on` on Linux, with made-up sessions of the five agents over 7 and over 180 days | Every day counted as ccusage did, and was stored once. Seven days took a tenth of a second, and 180 days with 2.5 GB of sessions a minute and a half. |
+| Between two data directories on Linux, by way of a git repository, one of them with version 0.7.0 of Buddy | The older one took the days in, showed the same Buddy and level, and passed every value on unchanged. The two new ones agreed on the sum. |
+| `buddy tokens on` on macOS and Windows | Only with a stand-in for ccusage, in CI |
 | The sessions of a person, Scoop, and version managers such as mise, asdf and Volta | Not tried |
 
 ## The skill for test output
