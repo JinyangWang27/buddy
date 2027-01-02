@@ -132,4 +132,23 @@ mod tests {
             assert!(other.exists() && fs::symlink_metadata(&file).is_err());
         }
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_would_still_be_there_the_next_time_is_not_done() {
+        use std::os::unix::fs::PermissionsExt;
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(NAME);
+        leave(&file, version("0.9.0"), BOTH).unwrap();
+        let allow = |mode| fs::set_permissions(dir.path(), fs::Permissions::from_mode(mode));
+        allow(0o500).unwrap();
+        let taken = take(&file, version("0.9.0"));
+        allow(0o700).unwrap();
+        assert_eq!(taken, None);
+        assert!(file.exists());
+        assert_eq!(take(&file, version("0.9.0")).as_deref(), Some(BOTH));
+    }
 }
